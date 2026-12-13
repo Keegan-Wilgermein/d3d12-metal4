@@ -1,6 +1,7 @@
 [package]
 name = "doors-d3d12"
 description = "Direct3D 12 on Metal 4: the translation core of Doors' own D3D12 implementation"
+license = "MIT AND Apache-2.0"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

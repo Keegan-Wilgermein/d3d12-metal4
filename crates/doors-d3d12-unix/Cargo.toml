@@ -1,6 +1,7 @@
 [package]
 name = "doors-d3d12-unix"
 description = "The Unix side of Doors' d3d12.dll: Wine unix calls into the Metal 4 renderer"
+license = "MIT AND Apache-2.0"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -81,5 +81,5 @@ it: where a document says `doors run x.exe`, run the program under your own Wine
 
 ## Licence
 
-Not chosen yet, so no rights are granted beyond what GitHub's terms allow. Third-party material
-is listed in [NOTICE.md](NOTICE.md).
+[MIT](LICENSE), except the third-party material listed in [NOTICE.md](NOTICE.md): Apple's
+tessellator tables (Apache 2.0) and the Wine patch (LGPL 2.1 or later).

@@ -1,5 +1,7 @@
 # Third-party material
 
+This project is under the MIT licence (`LICENSE`), except for the following.
+
 - `crates/doors-d3d12/src/tessellator_tables.bin` is the data of Apple's
   `ir_tessellator_tables.h` (Metal shader converter runtime), written out by
   `scripts/extract-tessellator-tables.c`. Copyright 2023-2025 Apple Inc., Apache License 2.0:
