@@ -28,7 +28,7 @@ spoils the scenes after it, and those show up as failed.
 
 ## Scenes
 
-Status on an M3 (2026-12-03): 36 ok, 0 failed, 1 error, 10 unsupported. (The first run: 27 ok, 5 failed, 4 errors, 9 unsupported.)
+Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The first run: 27 ok, 5 failed, 4 errors, 9 unsupported.)
 
 ### Basics
 
@@ -64,6 +64,7 @@ Status on an M3 (2026-12-03): 36 ok, 0 failed, 1 error, 10 unsupported. (The fir
 |---|---|---|
 | texture formats | 16 formats sampled: RGBA8, sRGB, BGRA8, RGB10A2, R11G11B10F, RGBA16F, RGBA32F, R16, R8, RG8, B5G6R5, BC1, BC3, BC4, BC5, BC7 | ok |
 | samplers | WRAP, MIRROR, CLAMP, BORDER (white border), LINEAR, sampler MinLOD; a static sampler; SampleCmp on R32_FLOAT | ok. Arbitrary border colours can't be: Metal has transparent black, opaque black and opaque white only; others snap to the nearest and are logged |
+| min/max filters | MINIMUM and MAXIMUM sampler filters, as depth pyramids use: heap and static samplers, point and linear mip filters, a texel's centre, across two mips | unsupported on GPUs before the M5, which average (the scene samples once to find out, as D3D12 has no capability for it). Not yet run on an M5 |
 | texture types | 2D array, cube, 3D, mip by SampleLevel, SRV ResourceMinLODClamp, array SRV from slice 1, 1D texture, SRV MostDetailedMip | ok (MinLOD clamp and 1D textures were wrong) |
 | copies | Buffer to texture region, texture box copies, CopyBufferRegion then a footprint at an offset, CopyResource | ok |
 | root arguments | Root constants, root CBV, root SRV, root UAV, a descriptor table of CBV + SRV | ok |

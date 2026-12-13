@@ -22,7 +22,8 @@ specs are increments on top of Direct3D 11.3. Together, these cover the whole AP
 | [DXGI](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/d3d10-graphics-programming-guide-dxgi) | Swapchains, adapters, outputs, HDR |
 | [Metal shader converter](https://developer.apple.com/metal/shader-converter/) and the [Metal feature set tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf) | What the other side can do |
 
-For tests, see Microsoft's [DirectX-Graphics-Samples](https://github.com/microsoft/DirectX-Graphics-Samples),
+Each feature gets its own small self-checking renderer in the [gallery](gallery.md) as it's built. For
+more tests, see Microsoft's [DirectX-Graphics-Samples](https://github.com/microsoft/DirectX-Graphics-Samples),
 [vkd3d-proton's D3D12 tests](https://github.com/HansKristian-Work/vkd3d-proton/tree/master/tests) and
 LLVM's [offload-test-suite](https://github.com/llvm/offload-test-suite). None has been run here yet.
 
@@ -35,8 +36,8 @@ LLVM's [offload-test-suite](https://github.com/llvm/offload-test-suite). None ha
 - **Beyond:** optional capabilities, worth doing when a game uses them.
 
 ✅ works and is tested · 🟡 partly · ❌ missing. "Route" is the likely way to do it on Metal 4, from
-Apple's SDK 27.2 headers and shader converter 4.0. Routes for missing features are plans and haven't
-been tried.
+Apple's SDK 27.2 headers, its [feature set tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf)
+and shader converter 4.0. Routes for missing features are plans and haven't been tried.
 
 ## Core
 
@@ -68,11 +69,11 @@ been tried.
 | Tessellation | 11_0 | 🟡 | DXIL works. DXBC doesn't, nor does tessellation followed by a geometry shader |
 | Stream output | 11_0 | ❌ | Metal has no such stage. Route: the converter can synthesize a stream-out function |
 | Logic ops | 11_1 | ❌ | No public Metal API in SDK 27.2. Route: framebuffer fetch in the pixel shader, which the converter supports |
-| Min/max sampler filters | 12_0 | ❌ | The filter's reduction bits are ignored without a log line. Route: `MTLSamplerDescriptor.reductionMode` (macOS 26). Looks small |
+| Min/max sampler filters | 12_0 | 🟡 | Uses Metal's `reductionMode`, which needs GPU family Apple10 (M5, A19). Earlier GPUs average instead, which is logged. The M5 path is written but hasn't run: there was only an M3 to test on. Emulating it on earlier GPUs would mean rewriting each sample in the shader |
 | Tiled resources tier 2 | 12_0 | ❌ | Route: placement sparse resources and `updateTextureMappings` / `updateBufferMappings` |
 | Rasterizer-ordered views ([spec](https://microsoft.github.io/DirectX-Specs/d3d/RasterOrderViews.html)) | 12_1 | ❌ | Metal has raster order groups; whether the converter maps ROVs to them is unchecked |
 | Conservative rasterization tier 1 ([spec](https://microsoft.github.io/DirectX-Specs/d3d/ConservativeRasterization.html)) | 12_1 | ❌ | No public Metal API in SDK 27.2. Route: widen triangles in a mesh shader, the emulation geometry shaders already use |
-| Depth bounds test ([spec](https://microsoft.github.io/DirectX-Specs/d3d/DepthBoundsTest.html)) | 12_2 | ❌ | Route: `setDepthTestMinBound:maxBound:`. Looks small |
+| Depth bounds test ([spec](https://microsoft.github.io/DirectX-Specs/d3d/DepthBoundsTest.html)) | 12_2 | ❌ | Route: `setDepthTestMinBound:maxBound:`, which needs GPU family Apple10 (M5, A19). No direct route on earlier GPUs |
 | `WriteBufferImmediate` ([spec](https://microsoft.github.io/DirectX-Specs/d3d/D3D12WriteBufferImmediate.html)) | 12_2 | ❌ | Route: a small compute write |
 | Mesh and amplification shaders ([spec](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html)) | 12_2 | ❌ | Metal has both stages and the converter takes SM 6.5. The most direct large feature |
 | Ray tracing tier 1.1 ([spec](https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html)) | 12_2 | ❌ | Route: Metal acceleration structures plus the converter's ray-tracing runtime. The largest feature here |
@@ -115,9 +116,8 @@ databases). Games run without them; each reports itself as unsupported.
 
 ## Suggested order
 
-1. Correctness of what's already reported: min/max filters, UAV counters, per-format support, the
-   remaining copies.
-2. Small and direct: depth bounds, `WriteBufferImmediate`, render passes, enhanced barriers.
+1. Correctness of what's already reported: UAV counters, per-format support, the remaining copies.
+2. Small and direct: `WriteBufferImmediate`, render passes, enhanced barriers.
 3. Finish 12_1: tiled resources, ROVs, logic ops, conservative rasterization, stream output.
 4. Mesh shaders, then ray tracing.
 5. Variable-rate shading and sampler feedback, which have no direct Metal match.

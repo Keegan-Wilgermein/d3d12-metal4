@@ -23,7 +23,7 @@ use objc2::runtime::ProtocolObject;
 use objc2_metal::{
     MTLCompareFunction, MTLDevice, MTLHazardTrackingMode, MTLHeap, MTLHeapDescriptor, MTLHeapType, MTLPixelFormat,
     MTLResourceID, MTLResourceOptions, MTLSamplerBorderColor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
-    MTLSamplerMipFilter, MTLSamplerState, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType,
+    MTLSamplerMipFilter, MTLSamplerReductionMode, MTLSamplerState, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType,
     MTLTextureUsage,
 };
 
@@ -422,6 +422,25 @@ impl Device {
                 MTLCompareFunction::Always
             }));
         }
+        // MINIMUM and MAXIMUM filters (reduction 2 and 3) take the smallest or largest texel the
+        // filter touches. An all-point filter touches one, so it needs nothing.
+        let reduction = match (desc.filter >> 7) & 3 {
+            2 => Some(MTLSamplerReductionMode::Minimum),
+            3 => Some(MTLSamplerReductionMode::Maximum),
+            _ => None,
+        };
+        if let Some(mode) = reduction.filter(|_| anisotropic || desc.filter & 0x15 != 0) {
+            if !self.supports_sampler_reduction() {
+                unsupported!("min/max sampler filter {:#x}: averaged instead, as Metal has min/max sampling only from GPU family Apple10 (M5)", desc.filter);
+            } else if anisotropic || (linear(4) && linear(2)) {
+                // Metal ignores the mode unless min, mag and mip are all linear. With a point mip
+                // filter that's exact at whole mip levels; between two, both count.
+                d.setMipFilter(MTLSamplerMipFilter::Linear);
+                d.setReductionMode(mode);
+            } else {
+                unsupported!("min/max sampler filter {:#x}: averaged instead, as Metal needs linear min and mag filters for it", desc.filter);
+            }
+        }
         // Metal only has three border colors; D3D12's arbitrary ones snap to the closest.
         let [r, g, b, a] = desc.border_color;
         let representable = [[0.0; 4], [0.0, 0.0, 0.0, 1.0], [1.0; 4]].contains(&desc.border_color);
@@ -728,6 +747,73 @@ mod tests {
         // Bilinear at the centre averages all four.
         for (c, want) in got[4].iter().zip([0.5, 0.5, 0.5, 1.0]) {
             assert!((c - want).abs() < 0.01, "sampled {:?}", got[4]);
+        }
+    }
+
+    const REDUCTION: &str = r"
+        #include <metal_stdlib>
+        using namespace metal;
+        struct View { ulong gpu_va; texture2d<float> texture; ulong metadata; };
+        struct Samp { sampler s; ulong texture_view_id; ulong metadata; };
+        kernel void sample_all(constant View *views [[buffer(0)]], device float *out [[buffer(1)]],
+                               constant Samp *samplers [[buffer(2)]],
+                               uint2 i [[thread_position_in_grid]]) {
+            // The centre of mip 0, the centre of mip 1, and texel (1, 1)'s centre in mip 0.
+            float3 points[3] = {float3(0.5, 0.5, 0), float3(0.5, 0.5, 1), float3(0.375, 0.375, 0)};
+            float3 p = points[i.x];
+            out[i.y * 3 + i.x] = views[0].texture.sample(samplers[i.y].s, p.xy, level(p.z)).x;
+        }";
+
+    /// D3D12's MINIMUM_* and MAXIMUM_* filters, on GPUs that have them (Apple10 and later); others
+    /// must still make the samplers, which average.
+    #[test]
+    fn min_max_filters_take_the_extreme_texel() {
+        let Some(dev) = device() else { return };
+        let texture = dev.texture(&TextureDesc { mip_levels: 2, ..TextureDesc::tex2d(41, 4, 4) }, Storage::Shared).unwrap();
+        // Mip 0 holds 1 to 16, so its centre touches 6, 7, 10 and 11.
+        let mip0: [f32; 16] = std::array::from_fn(|i| (i + 1) as f32);
+        let mip1: [f32; 4] = [100.0, 200.0, 300.0, 400.0];
+        for (level, size, data) in [(0, 4, &mip0[..]), (1, 2, &mip1[..])] {
+            let region = MTLRegion { origin: MTLOrigin { x: 0, y: 0, z: 0 }, size: MTLSize { width: size, height: size, depth: 1 } };
+            // SAFETY: `data` holds the level's rows.
+            unsafe {
+                texture.metal().replaceRegion_mipmapLevel_withBytes_bytesPerRow(region, level, std::ptr::NonNull::from(&data[0]).cast(), size * 4)
+            };
+        }
+        let average = [8.5, 250.0, 6.0];
+        let (min, max) = if dev.supports_sampler_reduction() {
+            ([6.0, 100.0, 6.0], [11.0, 400.0, 6.0])
+        } else {
+            eprintln!("this GPU has no min/max sampling: checking only that the samplers work");
+            (average, average)
+        };
+        // MIN_MAG_LINEAR_MIP_POINT, then MINIMUM_ and MAXIMUM_ MIN_MAG_LINEAR_MIP_POINT,
+        // MIN_MAG_MIP_LINEAR and ANISOTROPIC.
+        let cases = [(0x14, average), (0x114, min), (0x194, max), (0x115, min), (0x195, max), (0x155, min), (0x1d5, max)];
+        let views = DescriptorHeap::new(&dev, DescriptorKind::CbvSrvUav, 1).unwrap();
+        views.set_texture(0, &texture, 0.0);
+        let samplers = DescriptorHeap::new(&dev, DescriptorKind::Sampler, cases.len()).unwrap();
+        for (i, (filter, _)) in cases.iter().enumerate() {
+            let desc = SamplerDesc { filter: *filter, address: [3; 3], max_anisotropy: 4, ..SamplerDesc::linear_wrap() };
+            samplers.set_sampler(i, &dev.sampler(&desc).unwrap());
+        }
+        let out = dev.buffer(3 * cases.len() * 4, Storage::Shared).unwrap();
+        let pipeline = dev.compute_pipeline(REDUCTION, "sample_all").unwrap();
+        let fence = dev.fence(0).unwrap();
+        let mut list = dev.command_list().unwrap();
+        list.set_pipeline(&pipeline);
+        list.set_root_address(0, views.gpu_address(0));
+        list.set_root_address(1, out.gpu_address());
+        list.set_root_address(2, samplers.gpu_address(0));
+        list.dispatch([3, cases.len(), 1], [1, 1, 1]);
+        list.close();
+        dev.execute(&[&list]);
+        dev.signal(&fence, 1);
+        assert!(fence.wait(1, Duration::from_secs(5)), "GPU didn't finish");
+        // SAFETY: the GPU is done.
+        let got = unsafe { out.map::<f32>() }.unwrap();
+        for (i, (filter, want)) in cases.iter().enumerate() {
+            assert_eq!(&got[i * 3..i * 3 + 3], want, "filter {filter:#x}");
         }
     }
 

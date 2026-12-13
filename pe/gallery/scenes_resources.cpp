@@ -242,6 +242,119 @@ struct Samplers : Scene {
 };
 SCENE(Samplers);
 
+static const char *MINMAX_SRC = R"HLSL(
+#define RS "RootConstants(num32BitConstants=12, b0), DescriptorTable(SRV(t0)), DescriptorTable(Sampler(s0, numDescriptors=5)), UAV(u0), StaticSampler(s5, filter=FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)"
+Texture2D<float> t : register(t0);
+SamplerState s[5] : register(s0);
+SamplerState max_static : register(s5);
+RWStructuredBuffer<float> o : register(u0);
+float value(uint k)
+{
+    switch (k) {
+    case 0: return t.SampleLevel(s[0], float2(0.5, 0.5), 0);     // average, for comparison
+    case 1: return t.SampleLevel(s[1], float2(0.5, 0.5), 0);     // minimum, point mip
+    case 2: return t.SampleLevel(s[2], float2(0.5, 0.5), 0);     // maximum, point mip
+    case 3: return t.SampleLevel(max_static, float2(0.5, 0.5), 0);
+    case 4: return t.SampleLevel(s[1], float2(0.5, 0.5), 1);     // minimum of mip 1
+    case 5: return t.SampleLevel(s[2], float2(0.375, 0.375), 0); // a texel's centre: the rest weigh 0
+    case 6: return t.SampleLevel(s[3], float2(0.5, 0.5), 0.5);   // minimum across two mips
+    default: return t.SampleLevel(s[4], float2(0.5, 0.5), 0.5);  // maximum across two mips
+    }
+}
+[numthreads(1, 1, 1)]
+void cs() { for (uint k = 0; k < 8; k++) o[k] = value(k); }
+float4 ps(VOut i) : SV_Target
+{
+    uint2 cell = min(uint2(i.uv * float2(4, 2)), uint2(3, 1));
+    float2 inner = frac(i.uv * float2(4, 2));
+    if (any(inner < 0.06) || any(inner > 0.94)) return float4(0.1, 0.1, 0.1, 1);
+    return float4(value(cell.y * 4 + cell.x).xxx, 1);
+}
+)HLSL";
+
+/* D3D12 has no capability of its own for these filters (feature level 12_0 implies them), and a
+ * GPU without them may just average, so the scene samples once in a compute shader to find out. */
+struct MinMaxFilters : Scene {
+    MinMaxFilters()
+        : Scene("min/max filters", "resources",
+                "MINIMUM and MAXIMUM sampler filters, as depth pyramids use: the extreme of four texels with a point mip filter, from "
+                "heap and static samplers, in mip 1, at a texel's centre (its neighbours weigh nothing), and across two mips") {}
+    ID3D12RootSignature *rs;
+    ID3D12PipelineState *pso, *cs;
+    View srv, samps;
+    ID3D12Resource *out;
+    /* Mip 0 is 1/16 to 16/16, so its centre touches 6, 7, 10 and 11; mip 1 is 0.25, 1, 0.5, 0.75. */
+    static constexpr float WANT[8] = {8.5f / 16, 6.0f / 16, 11.0f / 16, 11.0f / 16, 0.25f, 6.0f / 16, 0.25f, 1.0f};
+    std::string init() override
+    {
+        rs = root_signature(MINMAX_SRC);
+        Blob c = compile(MINMAX_SRC, "cs", "cs_6_0");
+        if (!rs || !c.ok()) return "shaders";
+        cs = compute_pso(rs, c);
+        pso = quad_pso(rs, MINMAX_SRC, "ps");
+        if (!cs || !pso) return "pipeline";
+        ID3D12Resource *t = texture(tex_desc(DXGI_FORMAT_R32_FLOAT, 4, 4, 2), D3D12_RESOURCE_STATE_COPY_DEST);
+        float m0[16], m1[4] = {0.25f, 1.0f, 0.5f, 0.75f};
+        for (int i = 0; i < 16; i++) m0[i] = (i + 1) / 16.0f;
+        const auto SR = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        upload_texture(t, 0, m0, 16, D3D12_RESOURCE_STATE_COPY_DEST, SR);
+        upload_texture(t, 1, m1, 8, D3D12_RESOURCE_STATE_COPY_DEST, SR);
+        srv = alloc_view();
+        srv_2d(t, srv);
+        samps = alloc_sampler(5);
+        const D3D12_FILTER f[5] = {D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT,
+                                   D3D12_FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR,
+                                   D3D12_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR};
+        for (UINT i = 0; i < 5; i++) {
+            auto a = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            D3D12_SAMPLER_DESC sd = {f[i], a, a, a, 0, 1, D3D12_COMPARISON_FUNC_NEVER, {}, 0, D3D12_FLOAT32_MAX};
+            g.dev->CreateSampler(&sd, {samps.cpu.ptr + (SIZE_T)i * g.sampler_inc});
+        }
+        out = buffer(32, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        immediate([&](ID3D12GraphicsCommandList *l) {
+            bind_heaps(l);
+            l->SetComputeRootSignature(rs);
+            l->SetPipelineState(cs);
+            l->SetComputeRootDescriptorTable(1, srv.gpu);
+            l->SetComputeRootDescriptorTable(2, samps.gpu);
+            l->SetComputeRootUnorderedAccessView(3, out->GetGPUVirtualAddress());
+            l->Dispatch(1, 1, 1);
+        });
+        std::vector<uint8_t> bytes = read_buffer(out, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, 32);
+        const float *got = (const float *)bytes.data();
+        auto near_ = [](float a, float b) { return a - b < 0.01f && b - a < 0.01f; };
+        if (near_(got[1], WANT[0]) && near_(got[2], WANT[0])) return "unsupported: this GPU averages with MINIMUM and MAXIMUM filters";
+        for (int i = 0; i < 8; i++)
+            if (!near_(got[i], WANT[i])) {
+                char s[96];
+                snprintf(s, sizeof s, "compute sample %d: got %.4f, expected %.4f", i, got[i], WANT[i]);
+                return s;
+            }
+        return "";
+    }
+    void render(ID3D12GraphicsCommandList *l, const Target &, float) override
+    {
+        l->SetGraphicsRootSignature(rs);
+        l->SetPipelineState(pso);
+        l->SetGraphicsRootDescriptorTable(1, srv.gpu);
+        l->SetGraphicsRootDescriptorTable(2, samps.gpu);
+        l->SetGraphicsRootUnorderedAccessView(3, out->GetGPUVirtualAddress());
+        draw_quad(l, 0, quad(0, 0, 1, 1, 0));
+    }
+    std::vector<Probe> probes() override
+    {
+        const char *what[8] = {"linear (average)", "MINIMUM, point mip", "MAXIMUM, point mip", "MAXIMUM, static sampler", "MINIMUM in mip 1",
+                               "MAXIMUM at a texel's centre", "MINIMUM across two mips", "MAXIMUM across two mips"};
+        std::vector<Probe> p;
+        for (int i = 0; i < 8; i++) {
+            uint8_t v = (uint8_t)(WANT[i] * 255 + 0.5f);
+            p.push_back({(i % 4) * 0.25f + 0.125f, (i / 4) * 0.5f + 0.25f, COL(v, v, v), 3, what[i]});
+        }
+        return p;
+    }
+};
+SCENE(MinMaxFilters);
+
 static const char *KINDS_SRC = R"HLSL(
 #define RS "RootConstants(num32BitConstants=12, b0), DescriptorTable(SRV(t0, numDescriptors=8)), StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_POINT)"
 Texture2DArray arr : register(t0);

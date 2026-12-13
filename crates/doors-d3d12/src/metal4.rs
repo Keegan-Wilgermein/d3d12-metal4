@@ -216,6 +216,12 @@ impl Device {
         self.device.supportsTextureSampleCount(count as usize)
     }
 
+    /// Whether samplers can return the smallest or largest texel (`MTLSamplerReductionMode`).
+    /// GPUs without it average instead, with no error outside Metal's validation.
+    pub fn supports_sampler_reduction(&self) -> bool {
+        self.device.supportsFamily(MTLGPUFamily::Apple10)
+    }
+
     pub fn name(&self) -> String {
         self.device.name().to_string()
     }
