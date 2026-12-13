@@ -1,0 +1,48 @@
+diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
+index f22c117..b86fc9d 100644
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -3619,3 +3619,43 @@ __attribute__((visibility("default"))) const struct macdrv_functions_table macdr
+     macdrv_view_release_metal_view,
+     macdrv_run_on_main_thread,
+ };
++
++/***********************************************************************
++ *              doors_macdrv_metal_layer
++ *
++ * Doors: a CAMetalLayer showing a window's client area, for Doors' D3D12
++ * swapchains (doors_d3d12.so finds this with dlsym). It's the layer a Vulkan
++ * surface for the window would get. The returned client surface keeps the
++ * layer attached to the window as it moves and resizes: pass it to
++ * doors_macdrv_presented after each frame, and release it with
++ * doors_macdrv_release_metal_layer.
++ */
++__attribute__((visibility("default")))
++void *doors_macdrv_metal_layer(HWND hwnd, void **client_out)
++{
++    struct client_surface *client;
++    struct macdrv_client_surface *surface;
++
++    TRACE("%p\n", hwnd);
++    if (!(client = macdrv_CreateClientSurface(hwnd, 0, FALSE))) return NULL;
++    surface = impl_from_client_surface(client);
++    if (!macdrv_client_surface_acquire_metal_swapchain(surface))
++    {
++        client_surface_release(client);
++        return NULL;
++    }
++    *client_out = client;
++    return macdrv_swapchain_get_layer(surface->metal_swapchain);
++}
++
++__attribute__((visibility("default")))
++void doors_macdrv_presented(void *client)
++{
++    client_surface_present(client);
++}
++
++__attribute__((visibility("default")))
++void doors_macdrv_release_metal_layer(void *client)
++{
++    client_surface_release(client);
++}

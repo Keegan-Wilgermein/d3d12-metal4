@@ -1,0 +1,13 @@
+LIBRARY d3d12.dll
+; Windows' ordinals: games import D3D12CreateDevice and D3D12GetDebugInterface by number
+; (Microsoft's import library does), so these must match exactly.
+EXPORTS
+    GetBehaviorValue @100
+    D3D12CreateDevice @101
+    D3D12GetDebugInterface @102
+    D3D12SerializeRootSignature
+    D3D12SerializeVersionedRootSignature
+    D3D12CreateRootSignatureDeserializer
+    D3D12CreateVersionedRootSignatureDeserializer
+    D3D12EnableExperimentalFeatures
+    D3D12GetInterface

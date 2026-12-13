@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+
+[workspace.dependencies]
+thiserror = "2"
+sha2 = "0.10"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# The Unix side of d3d12.dll runs inside games: a panic must unwind to its guard and fail the
+# call, not abort the game. `cargo build -p doors-d3d12-unix --profile unixlib`.
+[profile.unixlib]
+inherits = "release"
+panic = "unwind"
+strip = true

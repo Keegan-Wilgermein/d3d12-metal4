@@ -1,0 +1,20 @@
+[package]
+name = "doors-d3d12"
+description = "Direct3D 12 on Metal 4: the translation core of Doors' own D3D12 implementation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+libc.workspace = true
+sha2.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError", "NSArray", "NSRange", "NSDictionary"] }
+objc2-metal = { version = "0.3.2", features = ["dispatch2"] }
+dispatch2 = "0.3"
+block2 = "0.6"
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CAMetalLayer", "CALayer", "objc2-metal", "objc2-core-foundation"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }

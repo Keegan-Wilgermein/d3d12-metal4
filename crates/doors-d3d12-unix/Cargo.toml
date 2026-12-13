@@ -1,0 +1,15 @@
+[package]
+name = "doors-d3d12-unix"
+description = "The Unix side of Doors' d3d12.dll: Wine unix calls into the Metal 4 renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+# Loaded by Wine's ntdll (`MemoryWineLoadUnixLibByName`), which looks up `__wine_unix_call_funcs`.
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+doors-d3d12 = { path = "../doors-d3d12" }
+objc2-metal = "0.3.2"
+libc.workspace = true
