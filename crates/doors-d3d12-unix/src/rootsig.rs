@@ -1,21 +1,13 @@
 //! `D3D12SerializeRootSignature` and `D3D12SerializeVersionedRootSignature`: a game's root
-//! signature description to the blob `CreateRootSignature` takes.
+//! signature description to the blob `CreateRootSignature` takes. And back:
+//! `D3D12Create(Versioned)RootSignatureDeserializer`.
 
 use doors_d3d12::root_signature::{DescriptorRange, ParameterKind, RootParameter, RootSignature, StaticSampler, View};
 
 use crate::Call;
-use crate::com::{self, hr};
-
-fn u32_at(p: u64, off: u64) -> u32 {
-    // SAFETY: callers read inside structs the game passed, at offsets checked against the C
-    // headers (pe/d3d12/layout_check.c).
-    unsafe { ((p + off) as *const u32).read_unaligned() }
-}
-
-fn u64_at(p: u64, off: u64) -> u64 {
-    // SAFETY: as above.
-    unsafe { ((p + off) as *const u64).read_unaligned() }
-}
+use crate::com::{self, Guid, Kind, hr};
+use crate::generated as g;
+use crate::types::{u32_at, u64_at};
 
 fn view(range_type: u32) -> Option<View> {
     Some(match range_type {
@@ -84,11 +76,11 @@ fn read(d: u64, version: u32) -> Option<RootSignature> {
                 register: u32_at(s, 40),
                 space: u32_at(s, 44),
                 visibility: u32_at(s, 48),
+                flags: if version >= 3 { u32_at(s, 52) } else { 0 },
             }
         })
         .collect();
-    // Doors' blob format holds 1.0 or 1.1; 1.2 differs only in sampler flags, kept as 1.1.
-    Some(RootSignature { version: if v11 { 2 } else { 1 }, parameters, static_samplers, flags })
+    Some(RootSignature { version: version.clamp(1, 3), parameters, static_samplers, flags })
 }
 
 /// `DOORS_SERIALIZE_ROOT_SIGNATURE(desc, versioned, blob_out, errors_out)`.
@@ -106,4 +98,162 @@ pub fn serialize(c: &Call) -> u64 {
         return hr::E_INVALIDARG;
     };
     com::hand_out(out, crate::blob::new(rs.serialize_container()))
+}
+
+/// A root signature as D3D12's own structs, for as long as the deserializer lives.
+struct Descs {
+    /// `D3D12_VERSIONED_ROOT_SIGNATURE_DESC`s of versions 1.0 and 1.1 (the plain desc is at
+    /// byte 8), and all they point to.
+    versions: [Box<[u64; 6]>; 3],
+    /// Which one the blob was in.
+    own: usize,
+    _memory: Vec<Box<[u32]>>,
+}
+
+fn words(memory: &mut Vec<Box<[u32]>>, w: Vec<u32>) -> [u32; 2] {
+    let kept = w.into_boxed_slice();
+    let p = if kept.is_empty() { 0 } else { kept.as_ptr() as u64 };
+    memory.push(kept);
+    [p as u32, (p >> 32) as u32]
+}
+
+/// `rs` as a `D3D12_VERSIONED_ROOT_SIGNATURE_DESC` of version 1.0 (1) or 1.1 (2).
+fn desc(rs: &RootSignature, version: u32, memory: &mut Vec<Box<[u32]>>) -> Box<[u64; 6]> {
+    let v11 = version >= 2;
+    let mut params = Vec::with_capacity(8 * rs.parameters.len());
+    for p in &rs.parameters {
+        let mut w = [0u32; 8];
+        match &p.kind {
+            ParameterKind::Table(ranges) => {
+                let mut r = Vec::with_capacity(6 * ranges.len());
+                for d in ranges {
+                    let ty = match d.view {
+                        View::Srv => 0,
+                        View::Uav => 1,
+                        View::Cbv => 2,
+                        View::Sampler => 3,
+                    };
+                    r.extend([ty, d.count, d.base_register, d.space]);
+                    if v11 {
+                        r.push(d.flags);
+                    }
+                    r.push(d.offset);
+                }
+                w[2] = ranges.len() as u32;
+                w[4..6].copy_from_slice(&words(memory, r));
+            }
+            ParameterKind::Constants { register, space, count } => w[..5].copy_from_slice(&[1, 0, *register, *space, *count]),
+            ParameterKind::Descriptor { view, register, space, flags } => {
+                let ty = match view {
+                    View::Srv => 3,
+                    View::Uav => 4,
+                    _ => 2,
+                };
+                w[..5].copy_from_slice(&[ty, 0, *register, *space, if v11 { *flags } else { 0 }]);
+            }
+        }
+        w[6] = p.visibility;
+        params.extend(w);
+    }
+    let mut samplers = Vec::with_capacity(13 * rs.static_samplers.len());
+    for s in &rs.static_samplers {
+        samplers.extend([s.filter, s.address[0], s.address[1], s.address[2], s.mip_lod_bias.to_bits(), s.max_anisotropy, s.comparison, s.border_color]);
+        samplers.extend([s.min_lod.to_bits(), s.max_lod.to_bits(), s.register, s.space, s.visibility]);
+        samplers.extend((version >= 3).then_some(s.flags));
+    }
+    let pointer = |[lo, hi]: [u32; 2]| u64::from(lo) | u64::from(hi) << 32;
+    let (pp, sp) = (pointer(words(memory, params)), pointer(words(memory, samplers)));
+    Box::new([u64::from(version), rs.parameters.len() as u64, pp, rs.static_samplers.len() as u64, sp, u64::from(rs.flags)])
+}
+
+static IIDS: [Guid; 1] = [g::IID_ID3D12ROOTSIGNATUREDESERIALIZER];
+static VERSIONED_IIDS: [Guid; 1] = [g::IID_ID3D12VERSIONEDROOTSIGNATUREDESERIALIZER];
+
+/// `DOORS_CREATE_ROOT_SIGNATURE_DESERIALIZER(data, size, riid, out, versioned)`.
+pub fn create_deserializer(c: &Call) -> u64 {
+    if c.args[0] == 0 || c.args[1] == 0 {
+        return hr::E_INVALIDARG;
+    }
+    // SAFETY: the game's blob of that many bytes.
+    let blob = unsafe { std::slice::from_raw_parts(c.args[0] as *const u8, c.args[1] as usize) };
+    let rs = match RootSignature::parse(blob) {
+        Ok(rs) => rs,
+        Err(e) => {
+            doors_d3d12::invalid!("root signature deserializer: {e}");
+            return hr::E_INVALIDARG;
+        }
+    };
+    let mut memory = Vec::new();
+    let versions = [1, 2, 3].map(|version| desc(&rs, version, &mut memory));
+    let descs = Descs { versions, own: rs.version.clamp(1, 3) as usize - 1, _memory: memory };
+    let (vtable, iids): (_, &'static [Guid]) = if c.args[4] != 0 {
+        (g::VTBL_ID3D12VERSIONEDROOTSIGNATUREDESERIALIZER, &VERSIONED_IIDS)
+    } else {
+        (g::VTBL_ID3D12ROOTSIGNATUREDESERIALIZER, &IIDS)
+    };
+    com::make(vtable, Kind::RootSignatureDeserializer, iids, None, descs, c.args[2], c.args[3])
+}
+
+pub fn method(index: usize, c: &mut Call) -> Option<u64> {
+    if !(g::ID3D12ROOTSIGNATUREDESERIALIZER_GETROOTSIGNATUREDESC..=g::ID3D12VERSIONEDROOTSIGNATUREDESERIALIZER_GETUNCONVERTEDROOTSIGNATUREDESC).contains(&index) {
+        return None;
+    }
+    // SAFETY: `This` of a deserializer method.
+    let d = &unsafe { com::get::<Descs>(c.args[0], Kind::RootSignatureDeserializer) }?.inner;
+    let at = |i: usize| d.versions[i].as_ptr() as u64;
+    Some(match index {
+        g::ID3D12ROOTSIGNATUREDESERIALIZER_GETROOTSIGNATUREDESC => at(0) + 8,
+        g::ID3D12VERSIONEDROOTSIGNATUREDESERIALIZER_GETROOTSIGNATUREDESCATVERSION => {
+            let version = c.args[1] as u32;
+            if !(1..=3).contains(&version) {
+                return Some(hr::E_INVALIDARG);
+            }
+            // SAFETY: a `const D3D12_VERSIONED_ROOT_SIGNATURE_DESC **`.
+            if unsafe { crate::types::write(c.args[2], at(version as usize - 1)) } { hr::S_OK } else { hr::E_INVALIDARG }
+        }
+        _ => at(d.own),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descs_come_back_as_they_went() {
+        let ranges = vec![DescriptorRange { view: View::Uav, count: u32::MAX, base_register: 3, space: 1, flags: 2, offset: 4 }];
+        let sampler = StaticSampler {
+            filter: 0x15,
+            address: [1, 2, 3],
+            mip_lod_bias: 0.5,
+            max_anisotropy: 4,
+            comparison: 1,
+            border_color: 2,
+            min_lod: 0.0,
+            max_lod: 9.0,
+            register: 7,
+            space: 0,
+            visibility: 5,
+            flags: 0,
+        };
+        let rs = RootSignature {
+            version: 2,
+            parameters: vec![
+                RootParameter { kind: ParameterKind::Table(ranges), visibility: 0 },
+                RootParameter { kind: ParameterKind::Constants { register: 1, space: 2, count: 3 }, visibility: 5 },
+                RootParameter { kind: ParameterKind::Descriptor { view: View::Srv, register: 6, space: 0, flags: 4 }, visibility: 1 },
+            ],
+            static_samplers: vec![sampler],
+            flags: 1,
+        };
+        let mut memory = Vec::new();
+        let v11 = desc(&rs, 2, &mut memory);
+        assert_eq!(read(v11.as_ptr() as u64 + 8, 2), Some(rs.clone()));
+        let old = read(desc(&rs, 1, &mut memory).as_ptr() as u64 + 8, 1).unwrap();
+        let ParameterKind::Table(r) = &old.parameters[0].kind else { panic!() };
+        assert_eq!((r[0].flags, r[0].offset, old.parameters.len()), (0, 4, 3));
+        let mut v12 = rs;
+        (v12.version, v12.static_samplers[0].flags) = (3, 2);
+        assert_eq!(read(desc(&v12, 3, &mut memory).as_ptr() as u64 + 8, 3), Some(v12));
+    }
 }

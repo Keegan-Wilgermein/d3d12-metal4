@@ -247,6 +247,18 @@ static HRESULT STDMETHODCALLTYPE output_GetDesc1(IDXGIOutput6 *iface, DXGI_OUTPU
     desc->MinLuminance = 0.5f;
     desc->MaxLuminance = 400.0f;
     desc->MaxFullFrameLuminance = 400.0f;
+    {
+        /* As with Windows' HDR setting on. */
+        char hdr[8];
+        if (GetEnvironmentVariableA("DOORS_HDR", hdr, sizeof(hdr)) == 1 && hdr[0] == '1')
+        {
+            desc->BitsPerColor = 10;
+            desc->ColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+            desc->MinLuminance = 0.01f;
+            desc->MaxLuminance = 1000.0f;
+            desc->MaxFullFrameLuminance = 600.0f;
+        }
+    }
     return S_OK;
 }
 

@@ -20,7 +20,8 @@ use objc2_metal::{
     MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
     MTLRenderStages, MTLSharedEvent, MTLStages, MTLStoreAction, MTLTexture,
 };
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceExtendedLinearSRGB, kCGColorSpaceITUR_2020_sRGBGamma, kCGColorSpaceITUR_2100_PQ};
+use objc2_quartz_core::{CAEDRMetadata, CAMetalDrawable, CAMetalLayer};
 
 use crate::metal4::{Device, Error, Queue, Result};
 use crate::resource::Texture;
@@ -60,6 +61,24 @@ fn drawable_format(source: MTLPixelFormat) -> MTLPixelFormat {
     }
 }
 
+/// `DXGI_COLOR_SPACE_TYPE`s a window can show.
+pub mod color_space {
+    /// sRGB; for floating-point buffers, DXGI takes this for [`SCRGB`].
+    pub const SRGB: u32 = 0;
+    /// Linear, with sRGB's primaries, 1 being 80 nits.
+    pub const SCRGB: u32 = 1;
+    pub const HDR10: u32 = 12;
+    /// sRGB's curve with BT.2020 primaries.
+    pub const BT2020: u32 = 17;
+}
+
+/// Whether games are told that the display does HDR, as Windows does with its HDR setting on:
+/// `DOORS_HDR=1`.
+pub fn hdr_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("DOORS_HDR").is_ok_and(|v| v == "1"))
+}
+
 /// One window's presentation.
 pub struct Presenter {
     layer: Retained<CAMetalLayer>,
@@ -73,6 +92,9 @@ pub struct Presenter {
     done: Retained<ProtocolObject<dyn MTLSharedEvent>>,
     frame: u64,
     format: MTLPixelFormat,
+    color_space: u32,
+    /// The darkest and brightest nits of the content (`SetHDRMetaData`).
+    nits: (f32, f32),
 }
 
 // SAFETY: a swapchain is presented from one thread at a time (DXGI's rule); the layer and Metal
@@ -119,9 +141,61 @@ impl Presenter {
             done,
             frame: 0,
             format,
+            color_space: color_space::SRGB,
+            nits: (0.0, 1000.0),
         };
+        p.set_colors();
         p.resize(width, height);
         Ok(p)
+    }
+
+    /// The back buffers have another format (`ResizeBuffers`).
+    pub fn set_format(&mut self, source_format: MTLPixelFormat) {
+        self.format = drawable_format(source_format);
+        self.layer.setPixelFormat(self.format);
+        self.set_colors();
+    }
+
+    /// `SetColorSpace1`: false if a window can't show it.
+    pub fn set_color_space(&mut self, space: u32) -> bool {
+        use color_space::*;
+        if !matches!(space, SRGB | SCRGB | HDR10 | BT2020) {
+            return false;
+        }
+        self.color_space = space;
+        self.set_colors();
+        true
+    }
+
+    /// `SetHDRMetaData`: the darkest and brightest nits of the content.
+    pub fn set_hdr_metadata(&mut self, darkest: f32, brightest: f32) {
+        self.nits = (darkest.max(0.0), if brightest > 0.0 { brightest } else { 1000.0 });
+        self.set_colors();
+    }
+
+    /// Tells the layer what the pixels mean.
+    fn set_colors(&self) {
+        let float = self.format == MTLPixelFormat::RGBA16Float;
+        // SAFETY: constants of CoreGraphics'.
+        let (name, hdr) = unsafe {
+            match self.color_space {
+                color_space::HDR10 => (Some(kCGColorSpaceITUR_2100_PQ), true),
+                color_space::BT2020 => (Some(kCGColorSpaceITUR_2020_sRGBGamma), false),
+                // Without HDR, 1 is as white as the display's white is.
+                _ if float => (Some(kCGColorSpaceExtendedLinearSRGB), self.color_space == color_space::SCRGB || hdr_on()),
+                // Unmatched, as other windows' contents are.
+                _ => (None, false),
+            }
+        };
+        let space = name.and_then(|n| CGColorSpace::with_name(Some(n)));
+        self.layer.setColorspace(space.as_deref());
+        self.layer.setWantsExtendedDynamicRangeContent(hdr);
+        let metadata = hdr.then(|| {
+            // Nits of a value of 1: 80 in scRGB, and all of PQ's.
+            let scale = if self.color_space == color_space::HDR10 { 10_000.0 } else { 80.0 };
+            CAEDRMetadata::HDR10MetadataWithMinLuminance_maxLuminance_opticalOutputScale(self.nits.0, self.nits.1, scale)
+        });
+        self.layer.setEDRMetadata(metadata.as_deref());
     }
 
     /// The window size changed (`ResizeBuffers`).
@@ -250,5 +324,16 @@ mod tests {
         }
         assert!(p.wait(last, Duration::from_secs(5)), "presents finish on the GPU");
         assert_eq!(p.completed(), 5);
+        // HDR10, then scRGB in other buffers, then back.
+        assert!(p.set_color_space(color_space::HDR10) && !p.set_color_space(5));
+        assert!(layer.wantsExtendedDynamicRangeContent() && layer.colorspace().is_some());
+        p.set_format(MTLPixelFormat::RGBA16Float);
+        assert!(p.set_color_space(color_space::SCRGB));
+        p.set_hdr_metadata(0.01, 800.0);
+        let half = dev.texture(&TextureDesc { flags: flags::ALLOW_RENDER_TARGET, ..TextureDesc::tex2d(10, 64, 64) }, Storage::Private).unwrap();
+        let last = p.present(&queue, &half).unwrap();
+        assert!(p.wait(last, Duration::from_secs(5)));
+        p.set_format(MTLPixelFormat::RGBA8Unorm);
+        assert!(p.set_color_space(color_space::SRGB) && layer.colorspace().is_none() && !layer.wantsExtendedDynamicRangeContent());
     }
 }

@@ -18,7 +18,7 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use objc2::rc::Retained;
@@ -72,6 +72,8 @@ pub struct Device {
     /// The converter's tessellator lookup tables, made with the first tessellation pipeline
     /// ([`Device::tessellator_tables`]).
     tessellator_tables: std::sync::OnceLock<Option<Buffer>>,
+    /// Where the app's acceleration structures are.
+    pub(crate) structures: Arc<crate::acceleration::Structures>,
 }
 
 /// D3D12 zero-fills new committed resources and heaps (unless created with
@@ -88,7 +90,7 @@ pub(crate) struct Zeroing {
     /// Buffers to fill (a heap is filled through a buffer spanning it).
     pending: Mutex<Vec<Retained<ProtocolObject<dyn MTLBuffer>>>>,
     /// The last fill's event value.
-    issued: std::sync::atomic::AtomicU64,
+    issued: AtomicU64,
     /// Command memory of fills the GPU may still be running, with their event values.
     in_flight: Mutex<Vec<Fill>>,
 }
@@ -106,7 +108,7 @@ impl Zeroing {
     }
 
     /// Fills what's pending, and makes `queue` wait for every fill so far.
-    fn before_submit(&self, queue: &ProtocolObject<dyn MTL4CommandQueue>, waited: &std::sync::atomic::AtomicU64) {
+    fn before_submit(&self, queue: &ProtocolObject<dyn MTL4CommandQueue>, waited: &AtomicU64) {
         // Held until the fill is issued: a submission on another thread must not find the list
         // empty and run ahead of a fill that isn't committed yet, which would then wipe what it
         // wrote (committing residency alone can take 80 ms).
@@ -156,6 +158,7 @@ impl Device {
         if !device.supportsFamily(MTLGPUFamily::Metal4) {
             return Err(Error::NoMetal4);
         }
+        crate::resource::learn_min_max(device.supportsFamily(MTLGPUFamily::Apple10));
         let queue = device.newMTL4CommandQueue().ok_or(Error::Create("command queue"))?;
         let desc = MTLResidencySetDescriptor::new();
         // SAFETY: a capacity hint; any value is valid.
@@ -167,7 +170,10 @@ impl Device {
         std::thread::spawn(move || {
             cell.get_or_init(|| compile_internal(&dev));
         });
+        let (ahead, commits) = map_ahead(&device).unzip();
         let residency = std::sync::Arc::new(Residency {
+            commits: commits.unwrap_or_default(),
+            ahead,
             set: residency,
             dirty: AtomicBool::new(false),
             lock: Mutex::new(()),
@@ -182,7 +188,7 @@ impl Device {
             residency: residency.clone(),
             event,
             pending: Mutex::new(Vec::new()),
-            issued: std::sync::atomic::AtomicU64::new(0),
+            issued: AtomicU64::new(0),
             in_flight: Mutex::new(Vec::new()),
         });
         let queue = Queue {
@@ -193,7 +199,7 @@ impl Device {
             zero_waited: Default::default(),
             progress: residency.track(&device)?,
         };
-        Ok(Self { device, queue, residency, internal, nulls: Default::default(), zeroing, tessellator_tables: Default::default() })
+        Ok(Self { device, queue, residency, internal, nulls: Default::default(), zeroing, tessellator_tables: Default::default(), structures: Default::default() })
     }
 
     /// Doors' internal shader library, waiting for its background compile if needed.
@@ -222,12 +228,35 @@ impl Device {
         self.device.supportsFamily(MTLGPUFamily::Apple10)
     }
 
+    /// Whether textures and buffers can be made without memory and mapped to heaps by the tile
+    /// ([`crate::tiled`]).
+    pub fn supports_tiled_resources(&self) -> bool {
+        use objc2::runtime::NSObjectProtocol;
+        // macOS 26.4 on; newer than the bindings.
+        // SAFETY: a BOOL property, checked for first.
+        self.device.respondsToSelector(objc2::sel!(supportsPlacementSparse)) && unsafe { objc2::msg_send![&*self.device, supportsPlacementSparse] }
+    }
+
+    /// Whether pipelines can test the stored depth against bounds.
+    pub fn supports_depth_bounds(&self) -> bool {
+        self.device.supportsFamily(MTLGPUFamily::Apple10)
+    }
+
+    /// Whether render passes can place their samples (`SetSamplePositions`).
+    pub fn supports_sample_positions(&self) -> bool {
+        self.device.areProgrammableSamplePositionsSupported()
+    }
+
     pub fn name(&self) -> String {
         self.device.name().to_string()
     }
 
     pub(crate) fn mtl(&self) -> &ProtocolObject<dyn MTLDevice> {
         &self.device
+    }
+
+    pub(crate) fn device_retained(&self) -> Retained<ProtocolObject<dyn MTLDevice>> {
+        self.device.clone()
     }
 
     /// Has `buffer` filled with zeros before any queue's next submission (D3D12's zeroed
@@ -257,6 +286,10 @@ impl Device {
 
     /// Puts an allocation in the queue's residency set (committed at the next `execute`) for
     /// as long as the returned guard lives.
+    pub(crate) fn residency(&self) -> &std::sync::Arc<Residency> {
+        &self.residency
+    }
+
     pub(crate) fn make_resident(&self, allocation: Allocation) -> std::sync::Arc<Resident> {
         Resident::new(&self.residency, allocation)
     }
@@ -353,18 +386,26 @@ impl Device {
             open: true,
             roots: [0; ROOT_SLOTS],
             pipeline: None,
+            rays: None,
             root_args: [RootArgs::default(), RootArgs::default()],
+            sampler_heap: 0,
             ring: None,
             index: None,
             draw_params: false,
             predicate: None,
+            stream: Default::default(),
+            statistics: Default::default(),
             render: None,
             render_table,
+            ordered: None,
             primitive: objc2_metal::MTLPrimitiveType::Triangle,
             graphics: Default::default(),
             barrier: Default::default(),
             internal: self.internal.clone(),
+            structures: self.structures.clone(),
+            residency: self.residency.clone(),
             clears: crate::clear::Clears::new(clear_table),
+            resolves: Default::default(),
             crumbs: None,
         };
         list.open = false;
@@ -411,7 +452,7 @@ pub struct Queue {
     id: u32,
     zeroing: std::sync::Arc<Zeroing>,
     /// The zero fills this queue has waited for ([`Zeroing`]).
-    zero_waited: std::sync::atomic::AtomicU64,
+    zero_waited: AtomicU64,
     progress: Arc<Progress>,
 }
 
@@ -442,14 +483,18 @@ impl Queue {
                     }
                 }
                 if crate::pass_stats::enabled() {
-                    crate::pass_stats::commit(
+                    let (start, end) = (
                         objc2_metal::MTL4CommitFeedback::GPUStartTime(feedback),
                         objc2_metal::MTL4CommitFeedback::GPUEndTime(feedback),
                     );
-                    for c in crumbs.iter().flatten() {
-                        for (ms, label) in c.slowest(usize::MAX) {
-                            crate::pass_stats::gpu(&label, ms);
-                        }
+                    crate::pass_stats::commit(start, end);
+                    // Each encoder's time runs from the end of the one before it, across lists;
+                    // the commit's first gets what's left of the commit.
+                    let ends: Vec<_> = crumbs.iter().flatten().flat_map(|c| c.ends()).collect();
+                    let mut last = ends.first().zip(ends.last()).map_or(0.0, |(a, z)| a.0 - ((end - start) * 1000.0 - (z.0 - a.0)).max(0.0));
+                    for (at, label) in &ends {
+                        crate::pass_stats::gpu(label, (at - last).max(0.0));
+                        last = last.max(*at);
                     }
                 }
                 let spans: Vec<_> = crumbs.iter().flatten().filter_map(|c| c.span()).collect();
@@ -493,6 +538,15 @@ impl Queue {
         // SAFETY: `ptrs` holds `ptrs.len()` valid command buffers and outlives the call.
         unsafe { self.queue.commit_count(first, ptrs.len()) };
         self.progress.submitted(&self.queue);
+    }
+
+    pub(crate) fn metal(&self) -> &ProtocolObject<dyn MTL4CommandQueue> {
+        &self.queue
+    }
+
+    /// Makes resources created since the last submission resident now.
+    pub(crate) fn commit_residency(&self) {
+        self.residency.commit_if_dirty();
     }
 
     /// Attaches another residency set (a `CAMetalLayer`'s, for its drawables).
@@ -624,7 +678,79 @@ pub(crate) struct Residency {
     /// Freed allocations waiting to leave the set ([`Residency::retire`]).
     retired: Mutex<Vec<Retired>>,
     /// Presents submitted so far, on any queue.
-    presents: std::sync::atomic::AtomicU64,
+    presents: AtomicU64,
+    /// Commits of the set so far.
+    commits: Arc<AtomicU64>,
+    /// New allocations for the thread that maps them ahead of the commit ([`Ahead`]).
+    ahead: Option<std::sync::mpsc::Sender<Ahead>>,
+}
+
+/// A large allocation on its way into the residency set.
+///
+/// The commit that adds memory maps it for the GPU, which takes some 0.1 ms a megabyte: games
+/// that stream in 100 MB heaps stalled 10 ms and more in `ExecuteCommandLists`. Memory another
+/// set has already made resident costs a commit nothing, so a thread asks for that as soon as
+/// the allocation exists. If it's late, the commit takes as long as it would have.
+struct Ahead {
+    allocation: Retained<ProtocolObject<dyn objc2_metal::MTLAllocation>>,
+    /// The set's commits when this was added: the next one has it.
+    commits: u64,
+}
+
+// SAFETY: Metal allocations may be used and released from any thread.
+unsafe impl Send for Ahead {}
+
+/// The smallest allocation worth it, in bytes.
+const AHEAD_FROM: usize = 1 << 20;
+
+fn map_ahead(device: &ProtocolObject<dyn MTLDevice>) -> Option<(std::sync::mpsc::Sender<Ahead>, Arc<AtomicU64>)> {
+    use std::sync::mpsc::RecvTimeoutError;
+    struct Shared(Retained<ProtocolObject<dyn MTLDevice>>);
+    // SAFETY: MTLDevice is thread-safe.
+    unsafe impl Send for Shared {}
+    let (send, receive) = std::sync::mpsc::channel::<Ahead>();
+    let commits = Arc::new(AtomicU64::new(0));
+    let (device, done) = (Shared(objc2::Message::retain(device)), commits.clone());
+    let run = move || {
+        let device = device;
+        // Sets that hold their memory resident until the common one does.
+        let mut held: Vec<(Retained<ProtocolObject<dyn MTLResidencySet>>, u64, std::time::Instant)> = Vec::new();
+        loop {
+            let next = if held.is_empty() {
+                receive.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            } else {
+                receive.recv_timeout(std::time::Duration::from_millis(20))
+            };
+            objc2::rc::autoreleasepool(|_| {
+                if let Ok(first) = &next
+                    && let Ok(set) = device.0.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())
+                {
+                    set.addAllocation(&first.allocation);
+                    let mut commits = first.commits;
+                    for more in receive.try_iter() {
+                        set.addAllocation(&more.allocation);
+                        commits = more.commits;
+                    }
+                    set.commit();
+                    set.requestResidency();
+                    held.push((set, commits, std::time::Instant::now()));
+                }
+                // Memory nothing submits work for is let go of, too: a set keeps it from being freed.
+                held.retain(|(set, commits, since)| {
+                    let keep = done.load(Ordering::Acquire) <= *commits && since.elapsed() < std::time::Duration::from_secs(2);
+                    if !keep {
+                        set.endResidency();
+                    }
+                    keep
+                });
+            });
+            if matches!(next, Err(RecvTimeoutError::Disconnected)) {
+                held.iter().for_each(|(set, ..)| set.endResidency());
+                return;
+            }
+        }
+    };
+    std::thread::Builder::new().name("doors-residency".into()).spawn(run).ok().map(|_| (send, commits))
 }
 
 /// A freed allocation, and when it may leave the residency set.
@@ -673,7 +799,7 @@ fn describe_error(e: &objc2_foundation::NSError, depth: usize) -> String {
 /// How far one queue has got: submissions counted here, completions signalled by the GPU.
 pub(crate) struct Progress {
     event: Retained<ProtocolObject<dyn MTLSharedEvent>>,
-    submitted: std::sync::atomic::AtomicU64,
+    submitted: AtomicU64,
 }
 
 // SAFETY: a shared event may be signalled and read from any thread.
@@ -698,6 +824,10 @@ impl Residency {
         let _held = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.set.addAllocation(allocation);
         self.dirty.store(true, Ordering::Release);
+        if let Some(ahead) = self.ahead.as_ref().filter(|_| objc2_metal::MTLAllocation::allocatedSize(allocation) >= AHEAD_FROM) {
+            // The thread is gone only with the process.
+            let _ = ahead.send(Ahead { allocation: objc2::Message::retain(allocation), commits: self.commits.load(Ordering::Acquire) });
+        }
     }
 
     /// A queue to track ([`Residency::retire`]).
@@ -748,7 +878,7 @@ impl Residency {
                 r.pending = Some(running.get_or_insert_with(|| self.running()).clone());
             }
             let done = r.pending.as_ref().is_some_and(|p| p.iter().all(|(q, v)| q.event.signaledValue() >= *v));
-            if done {
+            if done && !matches!(r.allocation, Allocation::Placed(_)) {
                 self.set.removeAllocation(r.allocation.as_allocation());
                 self.dirty.store(true, Ordering::Release);
             }
@@ -781,6 +911,7 @@ impl Residency {
         if self.dirty.swap(false, Ordering::AcqRel) {
             let t = std::time::Instant::now();
             self.set.commit();
+            self.commits.fetch_add(1, Ordering::AcqRel);
             let took = t.elapsed();
             if took > std::time::Duration::from_millis(5) {
                 unsupported!(
@@ -819,6 +950,10 @@ pub(crate) enum Allocation {
     Buffer(Retained<ProtocolObject<dyn MTLBuffer>>),
     Texture(Retained<ProtocolObject<dyn objc2_metal::MTLTexture>>),
     Heap(Retained<ProtocolObject<dyn objc2_metal::MTLHeap>>),
+    Structure(Retained<ProtocolObject<dyn objc2_metal::MTLAccelerationStructure>>),
+    Functions(Retained<ProtocolObject<dyn objc2_metal::MTLVisibleFunctionTable>>),
+    /// One in a heap that's resident itself: only kept alive.
+    Placed(Retained<ProtocolObject<dyn objc2_metal::MTLAccelerationStructure>>),
 }
 
 impl Allocation {
@@ -827,13 +962,17 @@ impl Allocation {
             Allocation::Buffer(b) => ProtocolObject::from_ref(&**b),
             Allocation::Texture(t) => ProtocolObject::from_ref(&**t),
             Allocation::Heap(h) => ProtocolObject::from_ref(&**h),
+            Allocation::Functions(t) => ProtocolObject::from_ref(&**t),
+            Allocation::Structure(s) | Allocation::Placed(s) => ProtocolObject::from_ref(&**s),
         }
     }
 }
 
 impl Resident {
     pub(crate) fn new(residency: &std::sync::Arc<Residency>, allocation: Allocation) -> std::sync::Arc<Self> {
-        residency.add(allocation.as_allocation());
+        if !matches!(allocation, Allocation::Placed(_)) {
+            residency.add(allocation.as_allocation());
+        }
         std::sync::Arc::new(Self { residency: residency.clone(), allocation: Some(allocation) })
     }
 }
@@ -922,6 +1061,7 @@ pub(crate) struct Ring {
 
 struct Chunk {
     _resident: std::sync::Arc<Resident>,
+    buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
     cpu: *mut u8,
     len: usize,
     gpu: u64,
@@ -946,10 +1086,10 @@ impl Ring {
             | MTLResourceOptions::HazardTrackingModeUntracked;
         let chunk = self.device.newBufferWithLength_options(len, options).ok_or(Error::Create("root argument ring"))?;
         let (cpu, gpu) = (chunk.contents().cast::<u8>().as_ptr(), chunk.gpuAddress());
-        let resident = Resident::new(&self.residency, Allocation::Buffer(chunk));
+        let resident = Resident::new(&self.residency, Allocation::Buffer(chunk.clone()));
         // Committed now: this can happen mid-recording, after the device last committed.
         self.residency.commit_if_dirty();
-        self.chunks.push(Chunk { _resident: resident, cpu, len, gpu });
+        self.chunks.push(Chunk { _resident: resident, buffer: chunk, cpu, len, gpu });
         Ok(())
     }
 
@@ -982,6 +1122,13 @@ impl Ring {
     pub(crate) fn alloc(&mut self, len: usize, align: usize) -> u64 {
         let at = self.place(len, align);
         self.chunks[self.current].gpu + at as u64
+    }
+
+    /// Space for the GPU to copy into and out of: the buffer, where in it, and its GPU address.
+    pub(crate) fn alloc_buffer(&mut self, len: usize, align: usize) -> (Retained<ProtocolObject<dyn MTLBuffer>>, usize, u64) {
+        let at = self.place(len, align);
+        let chunk = &self.chunks[self.current];
+        (chunk.buffer.clone(), at, chunk.gpu + at as u64)
     }
 
     fn reset(&mut self) {
@@ -1065,8 +1212,12 @@ pub struct CommandList {
     /// The compute PSO, kept across the encoders D3D12 doesn't see (a draw or copy in between
     /// ends Metal's compute encoder; the next one gets the PSO again).
     pub(crate) pipeline: Option<Pipeline>,
+    /// The last ray tracing pipeline set, which `pipeline` may be.
+    pub(crate) rays: Option<Arc<crate::rays::RayPipeline>>,
     /// Compute and graphics root arguments, kept apart as D3D12 keeps them.
     root_args: [RootArgs; 2],
+    /// The sampler heap set.
+    sampler_heap: u64,
     /// Where each dispatch's or draw's root arguments are snapshotted, so later changes don't
     /// reach work already recorded.
     /// The recording allocator's ring, taken while recording and given back at `Close`.
@@ -1078,15 +1229,24 @@ pub struct CommandList {
     /// `SetPredication`: the predicate's GPU address and how it reads ([`crate::indirect`]'s
     /// count modes: 1 skips work when it is zero, 2 when it isn't).
     pub(crate) predicate: Option<(u64, u32)>,
+    /// `SOSetTargets`.
+    pub(crate) stream: crate::stream_out::StreamState,
+    pub(crate) statistics: crate::query::Statistics,
     pub(crate) render: Option<Retained<ProtocolObject<dyn MTL4RenderCommandEncoder>>>,
     pub(crate) render_table: Retained<ProtocolObject<dyn MTL4ArgumentTable>>,
+    /// The fragment stage's own, for pixel shaders with rasterizer-ordered views. Made for the
+    /// first one a list draws with.
+    pub(crate) ordered: Option<Retained<ProtocolObject<dyn MTL4ArgumentTable>>>,
     /// `IASetPrimitiveTopology`.
     pub(crate) primitive: objc2_metal::MTLPrimitiveType,
     /// Render targets, pending clears and the encoder state D3D12 keeps across passes.
     pub(crate) graphics: crate::graphics::GraphicsState,
     pub(crate) barrier: crate::barrier::BarrierState,
     internal: InternalCell,
+    pub(crate) structures: Arc<crate::acceleration::Structures>,
+    residency: Arc<Residency>,
     pub(crate) clears: crate::clear::Clears,
+    pub(crate) resolves: crate::resolve::Resolves,
     /// This recording's breadcrumbs, when they're on.
     pub(crate) crumbs: Option<Arc<crate::breadcrumbs::Crumbs>>,
 }
@@ -1108,7 +1268,7 @@ pub(crate) struct Internal {
 pub(crate) type InternalCell = std::sync::Arc<std::sync::OnceLock<std::result::Result<Internal, String>>>;
 
 fn compile_internal(device: &ProtocolObject<dyn MTLDevice>) -> std::result::Result<Internal, String> {
-    let source = format!("{}\n{}\n{}", crate::indirect::KERNEL, crate::clear::SHADERS, crate::present::SHADERS);
+    let source = [crate::indirect::KERNEL, crate::clear::SHADERS, crate::present::SHADERS, crate::copy::SHADERS, crate::resolve::SHADERS, crate::acceleration::KERNELS].join("\n");
     let library = device
         .newLibraryWithSource_options_error(&NSString::from_str(&source), None)
         .map_err(|e| e.localizedDescription().to_string())?;
@@ -1125,6 +1285,8 @@ struct RootArgs {
     dirty: bool,
     /// Where the latest snapshot is.
     at: u64,
+    /// Sampler tables bound a second time ([`crate::shader::RootLayout::twins`]).
+    twins: Vec<(u32, u32)>,
 }
 
 impl CommandList {
@@ -1176,6 +1338,11 @@ impl CommandList {
         unsafe { self.table.setAddress_atIndex(gpu_address, slot) };
     }
 
+    /// What [`CommandList::set_root_address`] last set.
+    pub(crate) fn root_address(&self, slot: usize) -> u64 {
+        self.roots[slot]
+    }
+
     /// `SetComputeRootSignature`: root arguments start over, sized for the signature's layout.
     pub fn set_root_layout(&mut self, size: usize) {
         self.set_root_layout_for(Bind::Compute, size);
@@ -1198,7 +1365,19 @@ impl CommandList {
         let args = &mut self.root_args[bind as usize];
         args.bytes.clear();
         args.bytes.resize(size, 0);
+        args.twins.clear();
         args.dirty = true;
+    }
+
+    /// The second bindings a root signature's layout has, once it's set.
+    pub(crate) fn set_root_twins(&mut self, bind: Bind, layout: &crate::shader::RootLayout) {
+        let args = &mut self.root_args[bind as usize];
+        args.twins.extend(&layout.twins);
+        if let Some(at) = layout.heap_twin {
+            // Shaders that index the sampler heap: it's set before the root signature.
+            let at = at as usize;
+            args.bytes[at..at + 8].copy_from_slice(&self.sampler_heap.to_le_bytes());
+        }
     }
 
     /// `Set{Compute,Graphics}Root32BitConstants`.
@@ -1217,6 +1396,10 @@ impl CommandList {
         let args = &mut self.root_args[bind as usize];
         let at = offset as usize;
         args.bytes[at..at + 8].copy_from_slice(&gpu_address.to_le_bytes());
+        for (_, twin) in args.twins.iter().filter(|(of, _)| *of == offset) {
+            let at = *twin as usize;
+            args.bytes[at..at + 8].copy_from_slice(&gpu_address.to_le_bytes());
+        }
         args.dirty = true;
     }
 
@@ -1262,6 +1445,7 @@ impl CommandList {
         if self.crumbs.is_some() && self.render.is_some() {
             self.crumb_encoder_end();
         }
+        self.settle_stores();
         if let Some(enc) = self.render.take() {
             enc.endEncoding();
         }
@@ -1276,6 +1460,16 @@ impl CommandList {
                 None
             }
         }
+    }
+
+    pub(crate) fn metal_device(&self) -> &Retained<ProtocolObject<dyn MTLDevice>> {
+        &self.device
+    }
+
+    /// Keeps an allocation (and has it resident, if it isn't in a heap that is) while the guard
+    /// lives, and as long after as work may use it.
+    pub(crate) fn placed(&self, allocation: Allocation) -> Arc<Resident> {
+        Resident::new(&self.residency, allocation)
     }
 
     pub(crate) fn compute_encoder(&self) -> Option<&ProtocolObject<dyn MTL4ComputeCommandEncoder>> {
@@ -1306,6 +1500,7 @@ impl CommandList {
             return;
         };
         trace!("Dispatch({groups:?})");
+        self.statistics.dispatched(groups, [x, y, z]);
         self.flush_root_arguments();
         let size = |v: [u32; 3]| MTLSize { width: v[0] as usize, height: v[1] as usize, depth: v[2] as usize };
         self.compute().dispatchThreadgroups_threadsPerThreadgroup(size(groups), size([x, y, z]));
@@ -1316,11 +1511,16 @@ impl CommandList {
     /// `SetDescriptorHeaps`: the heaps SM 6.6 shaders index directly (`ResourceDescriptorHeap`),
     /// for compute and graphics alike. Zero leaves a heap unchanged.
     pub fn set_descriptor_heaps(&mut self, views: u64, samplers: u64) {
+        if samplers != 0 {
+            self.sampler_heap = samplers;
+        }
         for (slot, address) in [(crate::shader::VIEW_HEAP_SLOT, views), (crate::shader::SAMPLER_HEAP_SLOT, samplers)] {
             if address != 0 {
                 self.set_root_address(slot, address);
-                // SAFETY: a heap's GPU address; resident.
-                unsafe { self.render_table.setAddress_atIndex(address, slot) };
+                for table in [Some(&self.render_table), self.ordered.as_ref()].into_iter().flatten() {
+                    // SAFETY: a heap's GPU address; resident.
+                    unsafe { table.setAddress_atIndex(address, slot) };
+                }
             }
         }
     }
@@ -1389,17 +1589,33 @@ impl CommandList {
         drop(state);
         self.allocator = allocator.state.clone();
         self.open = true;
+        self.barrier = Default::default();
+        self.initial_state();
+        true
+    }
+
+    /// `ClearState`: the state of a list just reset, with what it recorded kept.
+    pub fn clear_state(&mut self) {
+        self.flush_clears();
+        self.end_render_pass();
+        self.end_compute();
+        self.initial_state();
+    }
+
+    /// No targets, pipeline or bound buffers.
+    fn initial_state(&mut self) {
         self.roots = [0; ROOT_SLOTS];
         self.pipeline = None;
+        self.rays = None;
         self.root_args = [RootArgs::default(), RootArgs::default()];
-        // `Reset` returns a list to its initial state: no targets, pipeline or bound buffers.
         self.graphics = Default::default();
-        self.barrier = Default::default();
         self.index = None;
         self.draw_params = false;
+        self.ordered = None;
         self.predicate = None;
+        self.stream = Default::default();
+        self.statistics = Default::default();
         self.primitive = objc2_metal::MTLPrimitiveType::Triangle;
-        true
     }
 }
 
@@ -1562,5 +1778,42 @@ mod tests {
         ring.reset();
         let at = ring.push(&big, 64);
         assert_eq!((ring.chunks.len(), at), (3, ring.chunks[2].gpu), "the big push reuses the big chunk");
+    }
+
+    /// Large new memory is resident before the commit that needs it, and freed memory isn't kept
+    /// by the thread that saw to that.
+    #[test]
+    fn new_memory_is_mapped_ahead() {
+        use objc2_metal::MTLDevice as _;
+        let Ok(dev) = Device::new() else { return };
+        let (before, wait) = (dev.device.currentAllocatedSize(), std::time::Duration::from_millis(200));
+        let busy = |ahead: bool| {
+            // Work in flight, or the commit has nothing to do yet.
+            let (gate, fence) = (dev.fence(0).unwrap(), dev.fence(0).unwrap());
+            let mut list = dev.command_list().unwrap();
+            list.close();
+            dev.queue.gpu_wait(&gate, 1);
+            dev.queue.execute(&[&list]);
+            let buffer = dev.buffer(128 << 20, crate::state::Storage::Private).unwrap();
+            if ahead {
+                std::thread::sleep(wait);
+            }
+            let t = std::time::Instant::now();
+            dev.queue.commit_residency();
+            let took = t.elapsed();
+            gate.event.setSignaledValue(1);
+            dev.queue.signal(&fence, 1);
+            assert!(fence.wait(1, std::time::Duration::from_secs(5)), "GPU didn't finish");
+            drop(buffer);
+            took
+        };
+        let took = (0..3).map(|_| busy(true)).min().unwrap();
+        eprintln!("committing 128 MB: {:?} at once, {took:?} mapped ahead", (0..3).map(|_| busy(false)).min().unwrap());
+        assert!(took < std::time::Duration::from_millis(3), "{took:?}");
+        std::thread::sleep(wait);
+        dev.queue.commit_residency();
+        std::thread::sleep(wait);
+        let now = dev.device.currentAllocatedSize();
+        assert!(now < before + (100 << 20), "{} MB still allocated", (now - before) >> 20);
     }
 }

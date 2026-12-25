@@ -64,7 +64,8 @@ static SINK: Mutex<Option<Sink>> = Mutex::new(None);
 /// skips a kind of GPU work, to find which one breaks a game (`gs`: emulated geometry shader
 /// draws, `indirect`: ExecuteIndirect, `nullviews`: null views as empty descriptors instead
 /// of zero stand-ins, `zerofill`: zero-filling new allocations, `uavonly`: draws with no render
-/// or depth target).
+/// or depth target, `passwrites`: ending passes for barriers on what their pixel shaders wrote,
+/// `directcalls`: calls jumping straight to Wine's dispatcher).
 pub fn skipped(what: &str) -> bool {
     if !SKIPPING.load(Ordering::Relaxed) {
         return false;

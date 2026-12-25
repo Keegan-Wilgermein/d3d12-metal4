@@ -8,17 +8,13 @@ use crate::com::{self, Guid, Kind, Object, hr};
 use crate::device::Device;
 use crate::generated as g;
 use crate::pipeline;
+use crate::types::u32_at;
 
 pub struct Signature {
     pub core: CommandSignature,
 }
 
 static IIDS: [Guid; 4] = [g::IID_ID3D12OBJECT, g::IID_ID3D12DEVICECHILD, g::IID_ID3D12PAGEABLE, g::IID_ID3D12COMMANDSIGNATURE];
-
-fn u32_at(p: u64, off: u64) -> u32 {
-    // SAFETY: inside the desc structs the game passed (layouts checked in layout_check.c).
-    unsafe { ((p + off) as *const u32).read_unaligned() }
-}
 
 /// `CreateCommandSignature(desc, root_signature, riid, out)`.
 pub fn create(dev: &Object<Device>, c: &Call) -> u64 {
@@ -50,6 +46,8 @@ pub fn create(dev: &Object<Device>, c: &Call) -> u64 {
                 let Some(root_offset) = offset(u32_at(a, 4)) else { return hr::E_INVALIDARG };
                 IndirectArgument::RootDescriptor { root_offset }
             }
+            9 => IndirectArgument::DispatchRays,
+            10 => IndirectArgument::DispatchMesh,
             _ => IndirectArgument::Other,
         };
         list.push(arg);

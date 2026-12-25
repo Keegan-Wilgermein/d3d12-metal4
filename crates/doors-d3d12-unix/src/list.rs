@@ -7,6 +7,8 @@ use doors_d3d12::clear::UavValue;
 use doors_d3d12::copy::{Footprint, Region, Subresource};
 use doors_d3d12::graphics::{Rect, Viewport};
 use doors_d3d12::metal4::{Allocator as CoreAllocator, Bind, CommandList};
+use doors_d3d12::resolve::ResolveMode;
+use doors_d3d12::stream_out::Target;
 
 use crate::Call;
 use crate::com::{self, Guid, Kind, Object, hr};
@@ -60,6 +62,8 @@ struct ListState {
     roots: [*const Object<RootSignature>; 2],
     /// A bundle's commands, kept to replay into the list that executes it ([`Recorded`]).
     recorded: Vec<Recorded>,
+    /// The open render pass's resolves that wait for its end.
+    late_resolves: Vec<crate::passes::LateResolve>,
 }
 
 /// `D3D12_COMMAND_LIST_TYPE_BUNDLE`.
@@ -84,6 +88,7 @@ fn bundle_pointer(index: usize, a: &[u64; 12]) -> Option<(usize, usize)> {
         g::ID3D12GRAPHICSCOMMANDLIST_IASETINDEXBUFFER => (1, 16),
         g::ID3D12GRAPHICSCOMMANDLIST_SETDESCRIPTORHEAPS => (2, a[1] as u32 as usize * 8),
         g::ID3D12GRAPHICSCOMMANDLIST_OMSETBLENDFACTOR => (1, 16),
+        g::ID3D12GRAPHICSCOMMANDLIST4_DISPATCHRAYS => (1, doors_d3d12::rays::DESC_BYTES),
         _ => return None,
     })
 }
@@ -93,7 +98,7 @@ fn bundle_pointer(index: usize, a: &[u64; 12]) -> Option<(usize, usize)> {
 unsafe impl Send for List {}
 unsafe impl Sync for List {}
 
-static LIST_IIDS: [Guid; 12] = [
+static LIST_IIDS: [Guid; 14] = [
     g::IID_ID3D12OBJECT,
     g::IID_ID3D12DEVICECHILD,
     g::IID_ID3D12COMMANDLIST,
@@ -105,12 +110,14 @@ static LIST_IIDS: [Guid; 12] = [
     g::IID_ID3D12GRAPHICSCOMMANDLIST5,
     g::IID_ID3D12GRAPHICSCOMMANDLIST6,
     g::IID_ID3D12GRAPHICSCOMMANDLIST7,
+    g::IID_ID3D12GRAPHICSCOMMANDLIST8,
+    g::IID_ID3D12GRAPHICSCOMMANDLIST9,
     g::IID_IUNKNOWN,
 ];
 
 fn hand_list(dev: &Object<Device>, core: CommandList, ty: u32, riid: u64, out: u64) -> u64 {
-    let list = List { state: UnsafeCell::new(ListState { core, roots: [std::ptr::null(); 2], recorded: Vec::new() }), ty };
-    let obj = com::create(g::VTBL_ID3D12GRAPHICSCOMMANDLIST7, Kind::List, &LIST_IIDS, Some(&dev.header), list);
+    let list = List { state: UnsafeCell::new(ListState { core, roots: [std::ptr::null(); 2], recorded: Vec::new(), late_resolves: Vec::new() }), ty };
+    let obj = com::create(g::VTBL_ID3D12GRAPHICSCOMMANDLIST9, Kind::List, &LIST_IIDS, Some(&dev.header), list);
     // SAFETY: just created.
     let header = unsafe { &(*obj).header };
     let result = com::query(header, riid, out);
@@ -172,7 +179,7 @@ fn texture_of<'a>(ptr: u64) -> Option<&'a doors_d3d12::resource::Texture> {
     resource::this(ptr).and_then(|r| r.inner.texture())
 }
 
-fn region(ptr: u64) -> Option<Region> {
+pub fn region(ptr: u64) -> Option<Region> {
     // SAFETY: an optional `const D3D12_BOX *`.
     unsafe { types::read::<Box3>(ptr) }.map(|b| Region { left: b.left, top: b.top, front: b.front, right: b.right, bottom: b.bottom, back: b.back })
 }
@@ -231,7 +238,7 @@ fn aliased(ptr: u64) -> doors_d3d12::barrier::Aliased {
 }
 
 /// What a barrier's resource is, for deciding whether the open render pass survives it.
-fn subject(ptr: u64, sub: u32) -> doors_d3d12::barrier::Subject {
+pub fn subject(ptr: u64, sub: u32) -> doors_d3d12::barrier::Subject {
     use doors_d3d12::barrier::Subject;
     match resource::this(ptr).map(|r| &r.inner) {
         None => Subject::Unknown,
@@ -247,7 +254,11 @@ fn barriers(core: &mut CommandList, count: u64, ptr: u64) {
     if p.is_null() {
         return;
     }
+    const UNORDERED_ACCESS: u32 = 0x8;
+    const COPY_DEST: u32 = 0x400;
+    const COPY_SOURCE: u32 = 0x800;
     let mut list = Vec::with_capacity(count as usize);
+    let (mut moves, mut then) = (Vec::new(), Vec::new());
     for i in 0..count as usize {
         // SAFETY: `count` barriers.
         let b = unsafe { *p.add(i) };
@@ -256,13 +267,48 @@ fn barriers(core: &mut CommandList, count: u64, ptr: u64) {
             continue;
         }
         list.push(match b.Type {
-            0 => Barrier::Transition { before: b.StateBefore, after: b.StateAfter, subject: subject(b.pResource, b.Subresource) },
+            0 => {
+                let mut after = b.StateAfter;
+                if let Some(r) = resource::this(b.pResource).map(|r| &r.inner) {
+                    let (from, to) = (b.StateBefore & UNORDERED_ACCESS != 0, after & UNORDERED_ACCESS != 0);
+                    r.note(from || to);
+                    if r.twin.is_some() && from != to {
+                        // Its contents move over in between.
+                        moves.push((r, vec![b.Subresource], to));
+                        let subject = subject(b.pResource, b.Subresource);
+                        then.push(Barrier::Transition { before: COPY_DEST, after, subject });
+                        after = COPY_SOURCE;
+                    }
+                }
+                Barrier::Transition { before: b.StateBefore, after, subject: subject(b.pResource, b.Subresource) }
+            }
             // The union's second pointer (pResourceAfter) overlays Subresource and StateBefore.
             1 => Barrier::Aliasing { after: aliased(u64::from(b.Subresource) | (u64::from(b.StateBefore) << 32)) },
             _ => Barrier::Uav,
         });
     }
     core.resource_barrier(&list);
+    move_contents(core, &moves);
+    if !then.is_empty() {
+        core.resource_barrier(&then);
+    }
+}
+
+/// Copies subresources (`u32::MAX`: all of them) of compressed targets to their writable twins
+/// (`true`), or back ([`doors_d3d12::targets`]).
+pub fn move_contents(core: &mut CommandList, moves: &[(&resource::Resource, Vec<u32>, bool)]) {
+    use doors_d3d12::copy::Subresource;
+    use objc2_metal::MTLTexture;
+    for (r, subresources, to_twin) in moves {
+        let (Some(own), Some(twin)) = (r.texture(), &r.twin) else { continue };
+        twin.wake();
+        let (src, dst) = if *to_twin { (own, twin.texture()) } else { (twin.texture(), own) };
+        let all = (own.metal().mipmapLevelCount() * own.metal().arrayLength()) as u32;
+        let each: Vec<u32> = if subresources.contains(&u32::MAX) { (0..all).collect() } else { subresources.clone() };
+        for i in each {
+            core.copy_texture_region(&Subresource::from_index(dst, i), [0; 3], &Subresource::from_index(src, i), None);
+        }
+    }
 }
 
 fn initial_pipeline(pso: u64) -> Recorded {
@@ -282,6 +328,12 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
         let bundle = unsafe { com::get::<List>(c.args[1], Kind::List) }?;
         // SAFETY: a closed bundle isn't being recorded, so nothing writes this meanwhile.
         let commands = unsafe { (*bundle.inner.state.get()).recorded.clone() };
+        // A bundle starts with no views, whatever the list that executes it has.
+        let set_mask = |mask| {
+            // SAFETY: `This` of a command list method, used by one thread at a time.
+            unsafe { com::get::<List>(c.args[0], Kind::List) }.map_or(0, |l| unsafe { &mut *l.inner.state.get() }.core.set_view_instance_mask(mask))
+        };
+        let mask = set_mask(0);
         for r in &commands {
             let mut call = Call { args: r.args, ret: 0 };
             call.args[0] = c.args[0];
@@ -290,10 +342,11 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             }
             method(r.index, &mut call);
         }
+        set_mask(mask);
         return Some(0);
     }
     let first = g::ID3D12COMMANDLIST_GETTYPE;
-    if !(first..=g::ID3D12GRAPHICSCOMMANDLIST_EXECUTEINDIRECT).contains(&index) {
+    if !(first..=g::ID3D12GRAPHICSCOMMANDLIST9_IASETINDEXBUFFERSTRIPCUTVALUE).contains(&index) {
         return None;
     }
     // SAFETY: `This` of a command list method.
@@ -340,6 +393,7 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
                 return Some(hr::E_FAIL);
             }
             st.roots = [std::ptr::null(); 2];
+            st.late_resolves.clear();
             if let Some(pso) = pipeline::pipeline_state(a[2]) {
                 bind_pipeline(core, &pso.inner);
             }
@@ -351,6 +405,40 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
         }
         g::ID3D12GRAPHICSCOMMANDLIST_DRAWINDEXEDINSTANCED => {
             core.draw_indexed(a[1] as u32 as usize, a[2] as u32 as usize, a[3] as u32 as usize, a[4] as i32, a[5] as u32 as usize);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST6_DISPATCHMESH => {
+            core.dispatch_mesh([a[1] as u32, a[2] as u32, a[3] as u32]);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_SETPIPELINESTATE1 => {
+            if let Some(p) = crate::state_object::this(a[1]).and_then(|s| s.inner.pipeline.as_ref()) {
+                core.set_ray_pipeline(p);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_DISPATCHRAYS => {
+            // SAFETY: a `const D3D12_DISPATCH_RAYS_DESC *`.
+            if let Some(desc) = unsafe { types::read::<[u8; doors_d3d12::rays::DESC_BYTES]>(a[1]) } {
+                core.dispatch_rays(&desc);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_BUILDRAYTRACINGACCELERATIONSTRUCTURE => {
+            crate::state_object::build(core, a[1], a[2] as u32, a[3]);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_EMITRAYTRACINGACCELERATIONSTRUCTUREPOSTBUILDINFO => {
+            for i in 0..u64::from(a[2] as u32) {
+                crate::state_object::postbuild(core, a[1], types::u64_at(a[3], 8 * i), i, false);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_COPYRAYTRACINGACCELERATIONSTRUCTURE => {
+            match a[3] as u32 {
+                mode @ (0 | 1) => core.copy_acceleration_structure(a[1], a[2], mode == 1),
+                mode => doors_d3d12::unsupported!("CopyRaytracingAccelerationStructure mode {mode} (serialization, tools): skipped"),
+            }
             0
         }
         g::ID3D12GRAPHICSCOMMANDLIST_DISPATCH => {
@@ -381,10 +469,102 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
         }
         g::ID3D12GRAPHICSCOMMANDLIST_RESOLVESUBRESOURCE => {
             if let (Some(d), Some(s)) = (texture_of(a[1]), texture_of(a[3])) {
-                core.resolve_subresource(&Subresource::from_index(d, a[2] as u32), &Subresource::from_index(s, a[4] as u32));
+                let (d, s) = (Subresource::from_index(d, a[2] as u32), Subresource::from_index(s, a[4] as u32));
+                core.resolve_subresource_region(&d, [0, 0], &s, None, a[5] as u32, ResolveMode::Average);
             }
             0
         }
+        g::ID3D12GRAPHICSCOMMANDLIST1_RESOLVESUBRESOURCEREGION => {
+            // (dst, subresource, x, y, src, subresource, rect, format, mode)
+            let Some(mode) = crate::passes::resolve_mode(a[9] as u32) else {
+                doors_d3d12::unsupported!("ResolveSubresourceRegion of sampler feedback");
+                return Some(0);
+            };
+            if let (Some(d), Some(s)) = (texture_of(a[1]), texture_of(a[5])) {
+                let (d, s) = (Subresource::from_index(d, a[2] as u32), Subresource::from_index(s, a[6] as u32));
+                let rect = (a[7] != 0).then(|| crate::passes::rect_region(a[7]));
+                core.resolve_subresource_region(&d, [a[3] as u32, a[4] as u32], &s, rect, a[8] as u32, mode);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST_COPYTILES => {
+            crate::tiles::copy_tiles(core, &a);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST1_ATOMICCOPYBUFFERUINT | g::ID3D12GRAPHICSCOMMANDLIST1_ATOMICCOPYBUFFERUINT64 => {
+            // A copy of one aligned value, after everything the app's barriers put before it.
+            if let (Some(d), Some(s)) = (resource::this(a[1]), resource::this(a[3]))
+                && let (Some(db), Some(sb)) = (d.inner.buffer(), s.inner.buffer())
+            {
+                let size = if index == g::ID3D12GRAPHICSCOMMANDLIST1_ATOMICCOPYBUFFERUINT { 4 } else { 8 };
+                core.copy_buffer_region(db, a[2], sb, a[4], size);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST2_WRITEBUFFERIMMEDIATE => {
+            // D3D12_WRITEBUFFERIMMEDIATE_PARAMETER: address, value; 16 bytes.
+            let writes: Vec<_> = (0..a[1] as u32 as u64).map(|i| (types::u64_at(a[2], 16 * i), types::u32_at(a[2], 16 * i + 8))).collect();
+            core.write_buffer_immediate(&writes);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST_CLEARSTATE => {
+            core.clear_state();
+            st.roots = [std::ptr::null(); 2];
+            if let Some(pso) = pipeline::pipeline_state(a[1]) {
+                bind_pipeline(core, &pso.inner);
+            }
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_BEGINRENDERPASS => {
+            st.late_resolves = crate::passes::begin(core, &a);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST4_ENDRENDERPASS => {
+            crate::passes::finish(core, std::mem::take(&mut st.late_resolves));
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST7_BARRIER => {
+            crate::passes::barrier(core, a[1] as u32 as u64, a[2]);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST1_OMSETDEPTHBOUNDS => {
+            core.set_depth_bounds(f32::from_bits(a[1] as u32), f32::from_bits(a[2] as u32));
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST8_OMSETFRONTANDBACKSTENCILREF => {
+            core.set_stencil_refs(a[1] as u32, a[2] as u32);
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST9_RSSETDEPTHBIAS => {
+            let f = |i: usize| f32::from_bits(a[i] as u32);
+            core.set_depth_bias(f(1), f(2), f(3));
+            0
+        }
+        g::ID3D12GRAPHICSCOMMANDLIST1_SETSAMPLEPOSITIONS => {
+            // (samples per pixel, pixels, positions): with a 2x2 pattern, its first pixel's.
+            let (samples, pixels) = (a[1] as u32 as usize, a[2] as u32);
+            let p = a[3] as *const [i8; 2];
+            let positions: Vec<(i8, i8)> = if p.is_null() || pixels == 0 {
+                Vec::new()
+            } else {
+                // SAFETY: at least `samples` positions.
+                (0..samples).map(|i| unsafe { *p.add(i) }).map(|[x, y]| (x, y)).collect()
+            };
+            core.set_sample_positions(&positions);
+            0
+        }
+        // Metal restarts strips at the largest index of the buffer's format whatever this says.
+        g::ID3D12GRAPHICSCOMMANDLIST9_IASETINDEXBUFFERSTRIPCUTVALUE => 0,
+        // Shading rates are a hint nothing reports support for: everything shades at full rate.
+        g::ID3D12GRAPHICSCOMMANDLIST5_RSSETSHADINGRATE | g::ID3D12GRAPHICSCOMMANDLIST5_RSSETSHADINGRATEIMAGE => 0,
+        g::ID3D12GRAPHICSCOMMANDLIST1_SETVIEWINSTANCEMASK => {
+            core.set_view_instance_mask(a[1] as u32);
+            0
+        }
+        // No protected memory and no meta commands to have made.
+        g::ID3D12GRAPHICSCOMMANDLIST3_SETPROTECTEDRESOURCESESSION
+        | g::ID3D12GRAPHICSCOMMANDLIST4_INITIALIZEMETACOMMAND
+        | g::ID3D12GRAPHICSCOMMANDLIST4_EXECUTEMETACOMMAND => 0,
         g::ID3D12GRAPHICSCOMMANDLIST_IASETPRIMITIVETOPOLOGY => {
             core.set_primitive_topology(a[1] as u32);
             0
@@ -525,6 +705,17 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             }
             0
         }
+        g::ID3D12GRAPHICSCOMMANDLIST_SOSETTARGETS => {
+            // D3D12_STREAM_OUTPUT_BUFFER_VIEW: address, size, filled size's address.
+            let (start, n, p) = (a[1] as u32 as usize, a[2] as u32 as usize, a[3] as *const [u64; 3]);
+            // SAFETY: `n` views, or null to unbind (every slot, if there are none).
+            let targets: Vec<Target> = (0..n.min(4))
+                .map(|i| if p.is_null() { [0; 3] } else { unsafe { *p.add(i) } })
+                .map(|[address, size, filled]| Target { address, size, filled })
+                .collect();
+            core.set_stream_output(start, if n == 0 { &[Target { address: 0, size: 0, filled: 0 }; 4] } else { &targets });
+            0
+        }
         g::ID3D12GRAPHICSCOMMANDLIST_OMSETRENDERTARGETS => {
             let (n, handles, single, dsv) = (a[1] as u32 as usize, a[2] as *const u64, a[3] as u32 != 0, a[4] as *const u64);
             let mut rts = Vec::with_capacity(n);
@@ -562,17 +753,22 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             // SAFETY: a `const UINT[4]` or `const FLOAT[4]`, and a CPU descriptor handle of ours.
             let (values, desc) = unsafe { (types::read::<[u32; 4]>(a[4]).unwrap_or_default(), types::read::<doors_d3d12::resource::Descriptor>(a[2])) };
             let value = if float { UavValue::Float(values.map(f32::from_bits)) } else { UavValue::Uint(values) };
-            if a[5] as u32 != 0 {
-                doors_d3d12::unsupported!("ClearUnorderedAccessView with rectangles: the whole view cleared");
-            }
+            let rects = rects(a[5] as u32 as u64, a[6]);
             if let (Some(r), Some(d)) = (resource::this(a[3]), desc) {
                 match r.inner.buffer() {
-                    Some(b) if d.texture_view_id == 0 => {
-                        let offset = d.gpu_va.saturating_sub(b.gpu_address());
-                        core.clear_buffer_uav(b, offset, d.metadata, values[0]);
+                    Some(b) if !d.is_typed_buffer() => {
+                        let (offset, len) = (d.gpu_va.saturating_sub(b.gpu_address()), d.metadata & 0xffff_ffff);
+                        if rects.is_empty() {
+                            core.clear_buffer_uav(b, offset, len, values[0]);
+                        }
+                        for r in &rects {
+                            // In elements, which are words here.
+                            let (lo, hi) = (r.left.max(0) as u64 * 4, (r.right.max(0) as u64 * 4).min(len));
+                            core.clear_buffer_uav(b, offset + lo, hi.saturating_sub(lo), values[0]);
+                        }
                     }
                     _ => match r.inner.view_by_id(d.texture_view_id) {
-                        Some(t) => core.clear_texture_uav(&t, value),
+                        Some(t) => core.clear_texture_uav(&t, value, &rects),
                         None => doors_d3d12::invalid!("ClearUnorderedAccessView with a descriptor not of this resource: skipped"),
                     },
                 }
@@ -630,7 +826,7 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
                 Some(r) if r.num_rects == 0 => Some((r.first, r.count)),
                 Some(_) => None,
             };
-            if let (Some((first, count)), Some(t)) = (range, resource::this(a[1]).and_then(|r| r.inner.texture())) {
+            if let (Some((first, count)), Some(t)) = (range, resource::this(a[1]).filter(|r| !r.inner.moved()).and_then(|r| r.inner.texture())) {
                 core.discard_resource(t, first, count);
             }
             0

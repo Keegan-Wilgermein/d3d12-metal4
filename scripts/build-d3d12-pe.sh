@@ -20,7 +20,7 @@ cp target/unixlib/libdoors_d3d12_unix.dylib "$OUT/doors_d3d12.so"
 
 # d3d12.dll and dxgi.dll share every object (the vtables and the swapchain's PE methods);
 # only their exports differ. Whichever loads first registers its vtables with the Unix side.
-SOURCES=(pe/d3d12/common.c pe/d3d12/waiter.c pe/d3d12/fence.c pe/d3d12/d3d12.c pe/d3d12/dxgi.c pe/d3d12/unixlib.c pe/d3d12/generated/thunks.c)
+SOURCES=(pe/d3d12/common.c pe/d3d12/waiter.c pe/d3d12/fence.c pe/d3d12/sharing.c pe/d3d12/d3d12.c pe/d3d12/dxgi.c pe/d3d12/unixlib.c pe/d3d12/generated/thunks.c)
 "$CC" "${FLAGS[@]}" -shared "${SOURCES[@]}" pe/d3d12/d3d12.def -o "$OUT/d3d12.dll" -lntdll -luuid -ldxguid -luser32
 "$CC" "${FLAGS[@]}" -shared "${SOURCES[@]}" pe/d3d12/dxgi.def -o "$OUT/dxgi.dll" -lntdll -luuid -ldxguid -luser32
 "$CC" "${FLAGS[@]}" -shared pe/d3d12/probe.c pe/d3d12/unixlib.c -o "$OUT/doors_probe.dll" -lntdll

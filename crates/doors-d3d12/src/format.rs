@@ -166,8 +166,104 @@ pub const fn element_size(dxgi: u32) -> Option<(u32, u32, u32)> {
     })
 }
 
+/// `D3D12_FORMAT_SUPPORT1` bits.
+pub mod support {
+    pub const BUFFER: u32 = 0x1;
+    pub const IA_VERTEX_BUFFER: u32 = 0x2;
+    pub const IA_INDEX_BUFFER: u32 = 0x4;
+    pub const TEXTURE1D: u32 = 0x10;
+    pub const TEXTURE2D: u32 = 0x20;
+    pub const TEXTURE3D: u32 = 0x40;
+    pub const TEXTURECUBE: u32 = 0x80;
+    pub const SHADER_LOAD: u32 = 0x100;
+    pub const SHADER_SAMPLE: u32 = 0x200;
+    pub const SHADER_SAMPLE_COMPARISON: u32 = 0x400;
+    pub const MIP: u32 = 0x1000;
+    pub const RENDER_TARGET: u32 = 0x4000;
+    pub const BLENDABLE: u32 = 0x8000;
+    pub const DEPTH_STENCIL: u32 = 0x1_0000;
+    pub const MULTISAMPLE_RESOLVE: u32 = 0x4_0000;
+    pub const DISPLAY: u32 = 0x8_0000;
+    pub const CAST_WITHIN_BIT_LAYOUT: u32 = 0x10_0000;
+    pub const MULTISAMPLE_RENDERTARGET: u32 = 0x20_0000;
+    pub const MULTISAMPLE_LOAD: u32 = 0x40_0000;
+    pub const SHADER_GATHER: u32 = 0x80_0000;
+    pub const BACK_BUFFER_CAST: u32 = 0x100_0000;
+    pub const TYPED_UNORDERED_ACCESS_VIEW: u32 = 0x200_0000;
+    pub const SHADER_GATHER_COMPARISON: u32 = 0x400_0000;
+
+    /// `D3D12_FORMAT_SUPPORT2`: add, bitwise, compare-store, exchange.
+    pub const ATOMICS: u32 = 0xf;
+    pub const ATOMIC_SIGNED_MIN_MAX: u32 = 0x10;
+    pub const ATOMIC_UNSIGNED_MIN_MAX: u32 = 0x20;
+    pub const UAV_TYPED_LOAD: u32 = 0x40;
+    pub const UAV_TYPED_STORE: u32 = 0x80;
+    pub const OUTPUT_MERGER_LOGIC_OP: u32 = 0x100;
+}
+
+/// What a `DXGI_FORMAT` can be used for: `D3D12_FORMAT_SUPPORT1` and `2`, without the vertex
+/// buffer bit (which [`crate::graphics::vertex_format`] knows). `None` for formats nothing here
+/// takes.
+///
+/// From Apple's feature set tables, except typed UAV loads: Apple lists `read_write` access for
+/// fewer formats than the GPU does it for. An M3 reads and writes every format below in one
+/// kernel, tested one by one.
+pub const fn support(dxgi: u32) -> Option<(u32, u32)> {
+    use support::*;
+    const TEXTURES: u32 = TEXTURE1D | TEXTURE2D | TEXTURE3D | TEXTURECUBE | MIP;
+    const READ: u32 = SHADER_LOAD | MULTISAMPLE_LOAD | CAST_WITHIN_BIT_LAYOUT;
+    const FILTER: u32 = SHADER_SAMPLE | SHADER_GATHER;
+    const TARGET: u32 = RENDER_TARGET | MULTISAMPLE_RENDERTARGET;
+    // Normalized and float colour; integer colour.
+    const COLOR: u32 = TEXTURES | READ | FILTER | TARGET | BLENDABLE | MULTISAMPLE_RESOLVE;
+    const INT: u32 = TEXTURES | READ | TARGET | SHADER_GATHER;
+    const UAV: u32 = BUFFER | TYPED_UNORDERED_ACCESS_VIEW;
+    const RW: u32 = UAV_TYPED_LOAD | UAV_TYPED_STORE;
+    const BC: u32 = TEXTURE2D | TEXTURE3D | TEXTURECUBE | MIP | SHADER_LOAD | FILTER | CAST_WITHIN_BIT_LAYOUT;
+    const DEPTH: u32 = TEXTURE1D | TEXTURE2D | TEXTURECUBE | MIP;
+    const COMPARE: u32 = SHADER_SAMPLE_COMPARISON | SHADER_GATHER_COMPARISON;
+    if let 5..=8 = dxgi {
+        return Some((if dxgi == 5 { 0 } else { BUFFER }, 0)); // three 32-bit channels: vertices only
+    }
+    let Some(info) = translate(dxgi) else { return None };
+    Some(match dxgi {
+        42 => (INT | UAV | IA_INDEX_BUFFER, RW | ATOMICS | ATOMIC_UNSIGNED_MIN_MAX),
+        43 => (INT | UAV, RW | ATOMICS | ATOMIC_SIGNED_MIN_MAX),
+        57 => (INT | UAV | IA_INDEX_BUFFER, RW),
+        20 | 40 | 45 | 55 => (DEPTH | DEPTH_STENCIL | MULTISAMPLE_RENDERTARGET, 0),
+        // The depth and stencil planes of depth-stencil textures.
+        21 | 46 => (DEPTH | SHADER_LOAD | MULTISAMPLE_LOAD | FILTER | COMPARE, 0),
+        22 | 47 => (DEPTH | SHADER_LOAD | MULTISAMPLE_LOAD, 0),
+        41 | 56 => (COLOR | UAV | COMPARE, RW),
+        10 | 24 | 28 | 87 => (COLOR | UAV | DISPLAY | BACK_BUFFER_CAST, RW),
+        29 | 91 => (COLOR | DISPLAY | BACK_BUFFER_CAST, 0), // sRGB: no typed UAVs in D3D12
+        88 => (COLOR, 0),
+        93 => (COLOR, 0),
+        67 => (TEXTURES | SHADER_LOAD | FILTER, 0), // shared exponent: read only in D3D12
+        85 | 86 | 115 => (COLOR, 0),
+        71 | 72 | 74 | 75 | 77 | 78 | 80 | 81 | 83 | 84 | 95 | 96 | 98 | 99 => (BC, 0),
+        70 | 73 | 76 | 79 | 82 | 94 | 97 => (TEXTURE2D | TEXTURE3D | TEXTURECUBE | MIP | CAST_WITHIN_BIT_LAYOUT, 0),
+        _ if info.typeless => (TEXTURES | CAST_WITHIN_BIT_LAYOUT, 0),
+        3 | 4 | 12 | 14 | 17 | 18 | 25 | 30 | 32 | 36 | 38 | 50 | 52 | 59 | 62 | 64 => (INT | UAV, RW),
+        _ => (COLOR | UAV, RW),
+    })
+}
+
 #[cfg(target_os = "macos")]
 impl Mtl {
+    /// The same format without sRGB conversion.
+    pub fn without_srgb(self) -> Self {
+        match self {
+            Mtl::RGBA8UnormSrgb => Mtl::RGBA8Unorm,
+            Mtl::BGRA8UnormSrgb => Mtl::BGRA8Unorm,
+            Mtl::BC1Srgb => Mtl::BC1,
+            Mtl::BC2Srgb => Mtl::BC2,
+            Mtl::BC3Srgb => Mtl::BC3,
+            Mtl::BC7Srgb => Mtl::BC7,
+            other => other,
+        }
+    }
+
     pub fn to_metal(self) -> objc2_metal::MTLPixelFormat {
         use objc2_metal::MTLPixelFormat as P;
         match self {
@@ -298,6 +394,7 @@ mod tests {
     fn common_game_formats() {
         assert_eq!(translate(28).unwrap().metal, Mtl::RGBA8Unorm); // R8G8B8A8_UNORM
         assert_eq!(translate(91).unwrap().metal, Mtl::BGRA8UnormSrgb); // swapchains
+        assert_eq!(translate(91).unwrap().metal.without_srgb(), translate(87).unwrap().metal);
         assert_eq!(translate(10).unwrap().metal, Mtl::RGBA16Float); // HDR targets
         assert_eq!(translate(98).unwrap().metal, Mtl::BC7); // compressed textures
         assert_eq!(translate(40).unwrap().metal, Mtl::Depth32Float);
@@ -335,6 +432,20 @@ mod tests {
         // A stencil view's green (its stencil) splatted, as some engines read it.
         let green = 1 | (1 << 3) | (1 << 6) | (1 << 9) | 0x1000;
         assert_eq!(view_swizzle(47, green), Some([RED, RED, RED, RED]));
+    }
+
+    #[test]
+    fn support_is_per_format() {
+        use support::*;
+        let has = |dxgi: u32, bits: u32| support(dxgi).is_some_and(|(a, _)| a & bits == bits);
+        assert!(has(28, RENDER_TARGET | BLENDABLE | SHADER_SAMPLE | TYPED_UNORDERED_ACCESS_VIEW));
+        assert!(has(42, IA_INDEX_BUFFER) && !has(42, BLENDABLE) && !has(42, SHADER_SAMPLE), "integers don't blend or filter");
+        assert!(!has(71, RENDER_TARGET) && has(71, SHADER_SAMPLE), "BC1 is for sampling");
+        assert!(has(40, DEPTH_STENCIL) && !has(40, RENDER_TARGET) && !has(28, DEPTH_STENCIL));
+        assert!(!has(29, TYPED_UNORDERED_ACCESS_VIEW), "no sRGB UAVs");
+        assert_eq!(support(42).unwrap().1 & ATOMICS, ATOMICS);
+        assert_eq!(support(28).unwrap().1 & ATOMICS, 0);
+        assert!(support(103).is_none(), "NV12");
     }
 
     #[test]

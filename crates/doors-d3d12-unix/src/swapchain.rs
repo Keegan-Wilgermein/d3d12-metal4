@@ -283,6 +283,8 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
         g::IDXGISWAPCHAIN_PRESENT | g::IDXGISWAPCHAIN1_PRESENT1 => {
             let (sync, flags_) = (a[1] as u32, a[2]);
             doors_d3d12::log::frame();
+            com::direct_calls();
+            doors_d3d12::targets::frame();
             if doors_d3d12::pass_stats::enabled() {
                 doors_d3d12::pass_stats::why(format!("Present(sync {sync}, flags {flags_:#x}), {} buffers", st.desc.BufferCount));
             }
@@ -341,7 +343,9 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
                 com::release(unsafe { &(*b).header });
             }
             if desc.Format != st.desc.Format {
-                doors_d3d12::unsupported!("ResizeBuffers to another format: shown in the old one's layer format");
+                if let Some(info) = format::translate(desc.Format) {
+                    st.presenter.set_format(info.metal.to_metal());
+                }
             }
             st.presenter.resize(desc.Width, desc.Height);
             st.desc = desc;
@@ -411,19 +415,37 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             hr::S_OK
         }
         g::IDXGISWAPCHAIN3_CHECKCOLORSPACESUPPORT => {
-            // DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT for sRGB only (no HDR yet).
+            // DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT: HDR if the display's said to be on.
+            use doors_d3d12::present::{color_space as cs, hdr_on};
+            let float = st.desc.Format == 10;
+            let shown = match a[1] as u32 {
+                cs::SRGB => !float,
+                cs::SCRGB => float,
+                cs::HDR10 | cs::BT2020 => !float && hdr_on(),
+                _ => false,
+            };
             // SAFETY: a `UINT *`.
-            unsafe { types::write(a[2], u32::from(a[1] as u32 == 0)) };
+            unsafe { types::write(a[2], u32::from(shown)) };
             hr::S_OK
         }
         g::IDXGISWAPCHAIN3_SETCOLORSPACE1 => {
-            if a[1] as u32 != 0 {
-                doors_d3d12::unsupported!("swapchain color space {} (HDR)", a[1] as u32);
+            if !st.presenter.set_color_space(a[1] as u32) {
+                doors_d3d12::unsupported!("swapchain color space {}", a[1] as u32);
                 return Some(hr::E_INVALIDARG);
             }
             hr::S_OK
         }
-        g::IDXGISWAPCHAIN4_SETHDRMETADATA => hr::S_OK,
+        g::IDXGISWAPCHAIN4_SETHDRMETADATA => {
+            // DXGI_HDR_METADATA_TYPE_HDR10 is 1: eight primaries of 16 bits, then the most nits
+            // and the least, that in ten-thousandths.
+            if a[1] as u32 == 1 && a[2] as u32 >= 28 {
+                // SAFETY: a `DXGI_HDR_METADATA_HDR10 *` of the size given.
+                if let Some([_, _, _, _, most, least, _]) = unsafe { types::read::<[u32; 7]>(a[3]) } {
+                    st.presenter.set_hdr_metadata(least as f32 / 10_000.0, most as f32);
+                }
+            }
+            hr::S_OK
+        }
         g::IDXGIDEVICESUBOBJECT_GETDEVICE => {
             // SAFETY: the queue the swapchain was made for.
             com::query(unsafe { &(*sc.inner.queue).header }, a[1], a[2])

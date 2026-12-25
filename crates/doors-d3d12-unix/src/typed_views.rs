@@ -69,9 +69,9 @@ pub fn by_id(id: u64) -> Option<Texture> {
     with(|reg| reg.by_id.get(&id).map(|e| e.view.clone()))
 }
 
-/// The typed buffer view a descriptor names (its resource ID), if it names one.
+/// The typed buffer or counter view a descriptor names (its resource ID), if it names one.
 fn named(d: &Descriptor) -> Option<u64> {
-    (d.metadata >> 63 == 1 && d.texture_view_id != 0).then_some(d.texture_view_id)
+    d.buffer_view()
 }
 
 /// A CBV/SRV/UAV slot that held `old` now holds `new`.

@@ -22,6 +22,7 @@ pub fn create(dev: &Object<Device>, c: &Call) -> u64 {
         0 => QueryHeapKind::Occlusion,
         1 | 5 => QueryHeapKind::Timestamp,
         2 => QueryHeapKind::PipelineStatistics,
+        3 => QueryHeapKind::StreamOutput,
         other => {
             doors_d3d12::unsupported!("query heap type {other}");
             return hr::E_NOTIMPL;

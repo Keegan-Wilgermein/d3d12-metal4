@@ -456,6 +456,25 @@ pub unsafe fn read<T: Copy>(ptr: u64) -> Option<T> {
     unsafe { (ptr as *const T).as_ref().copied() }
 }
 
+/// A `UINT` at `off` in a struct the game passed (0 for a null struct).
+pub fn u32_at(p: u64, off: u64) -> u32 {
+    if p == 0 {
+        return 0;
+    }
+    // SAFETY: callers read inside structs the game passed, at offsets checked against the C
+    // headers (pe/d3d12/layout_check.c).
+    unsafe { ((p + off) as *const u32).read_unaligned() }
+}
+
+/// A `UINT64` or pointer likewise.
+pub fn u64_at(p: u64, off: u64) -> u64 {
+    if p == 0 {
+        return 0;
+    }
+    // SAFETY: as above.
+    unsafe { ((p + off) as *const u64).read_unaligned() }
+}
+
 /// Writes a `T` through a pointer the game passed.
 ///
 /// # Safety

@@ -29,12 +29,25 @@ pub struct Resource {
     pub memory: Memory,
     pub desc: ResourceDesc,
     heap: HeapProperties,
+    /// The sampler feedback mip region of a `D3D12_RESOURCE_DESC1`.
+    feedback_region: [u32; 3],
     /// Views that differ from the texture itself, kept as long as the resource.
     views: Mutex<Vec<(ViewKey, Texture)>>,
+    /// A compressed target's writable stand-in ([`doors_d3d12::targets`]): its UAVs are of this.
+    pub twin: Option<doors_d3d12::targets::Twin>,
+    /// What [`doors_d3d12::targets::note`] was told: 1 used, 2 written; [`DOESNT_CONCERN`].
+    noted: std::sync::atomic::AtomicU8,
+    /// Held by a buffer acceleration structures may be built in.
+    _structures: Option<doors_d3d12::acceleration::Memory>,
 }
+
+/// [`Resource::noted`] of a resource not to note.
+const DOESNT_CONCERN: u8 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ViewKey {
+    /// Of the twin, not the texture itself.
+    twin: bool,
     format: u32,
     ty: u64,
     mips: (u32, u32),
@@ -56,16 +69,31 @@ impl Resource {
     /// A typed buffer view's descriptor. Views are shared and live while descriptors name them
     /// ([`crate::typed_views`]).
     fn typed_buffer(&self, dev: &doors_d3d12::metal4::Device, format: u32, offset: u64, elements: u64, uav: bool) -> Option<Descriptor> {
+        let (tex, skip) = self.buffer_view(dev, format, offset, elements, uav)?;
+        Some(Descriptor::typed_buffer(self.buffer()?.gpu_address() + offset, &tex, skip))
+    }
+
+    /// The view of a UAV's 32-bit counter at `offset`, and the elements it starts early.
+    fn counter(&self, dev: &doors_d3d12::metal4::Device, offset: u64) -> Option<(Texture, u32)> {
+        const R32_UINT: u32 = 42;
+        self.buffer_view(dev, R32_UINT, offset, 1, true)
+    }
+
+    fn buffer_view(&self, dev: &doors_d3d12::metal4::Device, format: u32, offset: u64, elements: u64, uav: bool) -> Option<(Texture, u32)> {
         let b = self.buffer()?;
         let key = (b.object_id(), format, offset, elements, uav);
-        let (tex, skip) = crate::typed_views::get_or_make(key, || match dev.typed_buffer_view(b, format, offset, elements, uav) {
+        crate::typed_views::get_or_make(key, || match dev.typed_buffer_view(b, format, offset, elements, uav) {
             Ok(v) => Some(v),
             Err(e) => {
                 doors_d3d12::unsupported!("typed buffer view (DXGI {format}, offset {offset}): {e}");
                 None
             }
-        })?;
-        Some(Descriptor::typed_buffer(b.gpu_address() + offset, &tex, skip))
+        })
+    }
+
+    /// Whether its contents may be in its twin, or come from there.
+    pub fn moved(&self) -> bool {
+        self.twin.as_ref().is_some_and(|t| t.awake())
     }
 
     pub fn texture(&self) -> Option<&Texture> {
@@ -85,7 +113,8 @@ impl Resource {
     /// The texture, view or typed buffer view of this resource that a descriptor names by its
     /// resource ID.
     pub fn view_by_id(&self, id: u64) -> Option<Texture> {
-        if let Some(t) = self.texture().filter(|t| t.resource_id() == id) {
+        let own = [self.texture(), self.twin.as_ref().map(|t| t.texture())];
+        if let Some(t) = own.into_iter().flatten().find(|t| t.resource_id() == id) {
             return Some(t.clone());
         }
         let views = self.views.lock().unwrap_or_else(|e| e.into_inner());
@@ -105,25 +134,40 @@ impl Resource {
 
     /// The texture itself if the view covers it as it is, else a view (made once, kept).
     fn view(&self, format: u32, ty: MTLTextureType, mips: (u32, u32), slices: (u32, u32)) -> Option<Texture> {
-        self.view_mapped(format, ty, mips, slices, None)
+        self.view_mapped(format, ty, mips, slices, None, false)
+    }
+
+    /// Notes how the resource is used, for the game's next launch ([`doors_d3d12::targets`]).
+    pub fn note(&self, written: bool) {
+        use std::sync::atomic::Ordering;
+        let bit = if written { 2 } else { 1 };
+        let noted = self.noted.load(Ordering::Relaxed);
+        if noted & (bit | DOESNT_CONCERN) != 0 {
+            return;
+        }
+        let desc = texture_desc(&self.desc).filter(doors_d3d12::targets::concerns);
+        if let Some(d) = &desc {
+            doors_d3d12::targets::note(d, written);
+        }
+        self.noted.fetch_or(if desc.is_some() { bit } else { DOESNT_CONCERN }, Ordering::Relaxed);
     }
 
     /// [`Resource::view`] for an SRV: its `Shader4ComponentMapping` (and its format's own
     /// channel layout, as with stencil views) become a Metal swizzle.
     fn srv_view(&self, format: u32, ty: MTLTextureType, mips: (u32, u32), slices: (u32, u32), mapping: u32) -> Option<Texture> {
         let swizzle = format::view_swizzle(if format == 0 { self.desc.Format } else { format }, mapping);
-        self.view_mapped(format, ty, mips, slices, swizzle)
+        self.view_mapped(format, ty, mips, slices, swizzle, false)
     }
 
-    fn view_mapped(&self, format: u32, ty: MTLTextureType, mips: (u32, u32), slices: (u32, u32), swizzle: Option<[u8; 4]>) -> Option<Texture> {
-        let tex = self.texture()?;
+    fn view_mapped(&self, format: u32, ty: MTLTextureType, mips: (u32, u32), slices: (u32, u32), swizzle: Option<[u8; 4]>, twin: bool) -> Option<Texture> {
+        let tex = if twin { self.twin.as_ref()?.texture() } else { self.texture()? };
         let format = if format == 0 { self.desc.Format } else { format };
         let metal = tex.metal();
         let whole = mips == (0, self.mips()) && slices == (0, self.slices());
         if format == self.desc.Format && ty == metal.textureType() && whole && swizzle.is_none() {
             return Some(tex.clone());
         }
-        let key = ViewKey { format, ty: ty.0 as u64, mips, slices, swizzle };
+        let key = ViewKey { twin, format, ty: ty.0 as u64, mips, slices, swizzle };
         let mut views = self.views.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, v)) = views.iter().find(|(k, _)| *k == key) {
             return Some(v.clone());
@@ -151,7 +195,7 @@ pub fn this<'a>(ptr: u64) -> Option<&'a Object<Resource>> {
     unsafe { com::get::<Resource>(ptr, Kind::Resource) }
 }
 
-fn texture_desc(d: &ResourceDesc) -> Option<TextureDesc> {
+pub fn texture_desc(d: &ResourceDesc) -> Option<TextureDesc> {
     let dimension = match d.Dimension {
         2 => Dimension::Texture1D,
         3 => Dimension::Texture2D,
@@ -170,11 +214,61 @@ fn texture_desc(d: &ResourceDesc) -> Option<TextureDesc> {
     })
 }
 
+/// How to make a texture that starts in `state`: as `td`, or compressed with a writable twin.
+fn made_as(dev: &Object<Device>, td: TextureDesc, state: u32, layout: bool) -> (TextureDesc, Option<doors_d3d12::targets::Twin>) {
+    if starts_written(state, layout) {
+        return (td, None);
+    }
+    let Some(plain) = doors_d3d12::targets::compressed(&td) else { return (td, None) };
+    match dev.inner.core.twin(&td) {
+        Ok(twin) => (plain, Some(twin)),
+        Err(e) => {
+            doors_d3d12::unsupported!("twin of {td:?}: {e}");
+            (td, None)
+        }
+    }
+}
+
+/// Whether a resource's first state (or layout) is for unordered access.
+fn starts_written(state: u32, layout: bool) -> bool {
+    if layout { uav_layout(state) } else { state & 8 != 0 }
+}
+
+/// `D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS`, or the direct or compute queue's.
+pub fn uav_layout(layout: u32) -> bool {
+    matches!(layout, 3 | 20 | 26)
+}
+
 /// `D3D12_HEAP_FLAG_CREATE_NOT_ZEROED`: the app doesn't need new memory zeroed.
 const HEAP_FLAG_CREATE_NOT_ZEROED: u32 = 0x1000;
 
 /// `CreateCommittedResource(heap, heap_flags, desc, state, clear, riid, out)`.
 pub fn create_committed(dev: &Object<Device>, c: &Call) -> u64 {
+    committed(dev, c, None, c.args[6], c.args[7])
+}
+
+/// A game's list of `n` formats at `p`.
+pub fn formats<'a>(n: u64, p: u64) -> &'a [u32] {
+    let n = n as u32 as usize;
+    if n == 0 || p == 0 {
+        return &[];
+    }
+    // SAFETY: as many DXGI formats as the game says, valid for the call.
+    unsafe { std::slice::from_raw_parts(p as *const u32, n) }
+}
+
+/// Whether views of a `format` texture in any of `castable` read its bits another way. Metal has
+/// to be told of that, and doesn't compress such textures: render targets then cost up to twice
+/// the GPU time to draw and to sample. It allows views that differ in sRGB alone anyway.
+pub fn reinterprets(format: u32, castable: &[u32]) -> bool {
+    let bits = |f: u32| doors_d3d12::format::translate(f).map(|i| i.metal.without_srgb());
+    castable.iter().any(|f| bits(*f) != bits(format))
+}
+
+/// Every `CreateCommittedResource`: `desc` may be a `D3D12_RESOURCE_DESC1`, which starts as a
+/// `D3D12_RESOURCE_DESC` does. `castable`, from the calls that start a texture in a layout rather
+/// than a state, lists formats to view it in.
+pub fn committed(dev: &Object<Device>, c: &Call, castable: Option<&[u32]>, riid: u64, out: u64) -> u64 {
     // SAFETY: the game passes these structs by pointer.
     let (Some(heap), Some(desc)) = (unsafe { types::read::<HeapProperties>(c.args[1]) }, unsafe { types::read::<ResourceDesc>(c.args[3]) })
     else {
@@ -182,8 +276,11 @@ pub fn create_committed(dev: &Object<Device>, c: &Call) -> u64 {
     };
     let storage = storage_of(&heap);
     let core = &dev.inner.core;
+    let mut twin = None;
     let memory = if desc.Dimension == 1 {
-        match core.buffer(desc.Width.max(1) as usize, storage) {
+        let len = desc.Width.max(1) as usize;
+        let made = if holds_structures(c.args[4] as u32, &desc) { core.acceleration_buffer(len) } else { core.buffer(len, storage) };
+        match made {
             Ok(b) => {
                 // D3D12 zero-fills committed resources unless told not to.
                 if c.args[2] as u32 & HEAP_FLAG_CREATE_NOT_ZEROED == 0 {
@@ -197,9 +294,15 @@ pub fn create_committed(dev: &Object<Device>, c: &Call) -> u64 {
             }
         }
     } else {
-        let Some(td) = texture_desc(&desc) else { return hr::E_INVALIDARG };
+        let Some(mut td) = texture_desc(&desc) else { return hr::E_INVALIDARG };
+        if castable.is_some_and(|c| reinterprets(desc.Format, c)) {
+            td.flags |= doors_d3d12::resource::flags::CASTABLE;
+        }
         // Textures in CPU-visible heaps are rare (CUSTOM heaps); they stay GPU memory here.
         let storage = if storage == Storage::Private { Storage::Private } else { Storage::Shared };
+        if storage == Storage::Private {
+            (td, twin) = made_as(dev, td, c.args[4] as u32, castable.is_some());
+        }
         match core.texture(&td, storage) {
             Ok(t) => Memory::Texture(t),
             Err(e) => {
@@ -208,7 +311,7 @@ pub fn create_committed(dev: &Object<Device>, c: &Call) -> u64 {
             }
         }
     };
-    finish(dev, memory, desc, heap, c.args[6], c.args[7])
+    finish(dev, memory, twin, desc, (c.args[4] as u32, castable.is_some()), heap, riid, out)
 }
 
 /// Where a heap's memory lives.
@@ -224,32 +327,84 @@ fn storage_of(heap: &HeapProperties) -> Storage {
     }
 }
 
-/// Fills in a full mip count and hands the resource out.
-fn finish(dev: &Object<Device>, memory: Memory, desc: ResourceDesc, heap: HeapProperties, riid: u64, out: u64) -> u64 {
+/// Whether a buffer is made for acceleration structures: by its state, or (with enhanced
+/// barriers, which have none) by its flag.
+fn holds_structures(state: u32, desc: &ResourceDesc) -> bool {
+    const STATE_RAYTRACING_ACCELERATION_STRUCTURE: u32 = 0x40_0000;
+    const FLAG_RAYTRACING_ACCELERATION_STRUCTURE: u32 = 0x100;
+    desc.Dimension == 1 && (state == STATE_RAYTRACING_ACCELERATION_STRUCTURE || desc.Flags & FLAG_RAYTRACING_ACCELERATION_STRUCTURE != 0)
+}
+
+/// Fills in a full mip count and hands the resource out. `state`: its first, or its first layout
+/// if the second is true.
+#[allow(clippy::too_many_arguments)] // what a resource is made of
+pub fn finish(dev: &Object<Device>, memory: Memory, twin: Option<doors_d3d12::targets::Twin>, desc: ResourceDesc, (state, layout): (u32, bool), heap: HeapProperties, riid: u64, out: u64) -> u64 {
     let mut desc = desc;
+    let structures = match &memory {
+        Memory::Buffer(b) if holds_structures(state, &desc) => Some(dev.inner.core.acceleration_memory(b)),
+        _ => None,
+    };
     if desc.Dimension != 1 && desc.MipLevels == 0 {
         desc.MipLevels = match &memory {
             Memory::Texture(t) => t.metal().mipmapLevelCount() as u16,
             Memory::Buffer(_) => 1,
         };
     }
-    let resource = Resource { memory, desc, heap, views: Mutex::new(Vec::new()) };
+    let resource = Resource { memory, desc, heap, feedback_region: [0; 3], views: Mutex::new(Vec::new()), twin, noted: Default::default(), _structures: structures };
+    if starts_written(state, layout) {
+        resource.note(true);
+    }
     hand(dev, resource, riid, out)
 }
 
-/// `CreateCommittedResource1(heap, flags, desc, state, clear, session, riid, out)`: as
-/// `CreateCommittedResource`, with a protected session (ignored).
-pub fn create_committed1(dev: &Object<Device>, c: &Call) -> u64 {
-    let mut shifted = Call { args: c.args, ret: 0 };
-    shifted.args[6] = c.args[7];
-    shifted.args[7] = c.args[8];
-    create_committed(dev, &shifted)
+/// `ID3D12Heap`, which placed resources sub-allocate.
+pub struct Heap {
+    memory: HeapBacking,
+    desc: HeapDesc,
 }
 
-/// `ID3D12Heap`: a Metal heap that placed resources sub-allocate.
-pub struct Heap {
-    core: doors_d3d12::resource::Heap,
-    desc: HeapDesc,
+enum HeapBacking {
+    Metal(doors_d3d12::resource::Heap),
+    /// The process's own memory at this address (`OpenExistingHeapFromAddress`).
+    Process(usize),
+}
+
+/// The Metal heap behind an `ID3D12Heap *`, for tile mappings.
+pub fn metal_heap<'a>(ptr: u64) -> Option<&'a doors_d3d12::resource::Heap> {
+    // SAFETY: a heap pointer from the game, or null.
+    match &unsafe { com::get::<Heap>(ptr, Kind::Heap) }?.inner.memory {
+        HeapBacking::Metal(h) => Some(h),
+        HeapBacking::Process(_) => None,
+    }
+}
+
+/// `OpenExistingHeapFromAddress` and its kin, once the PE side has found the allocation:
+/// (address, size, riid, out).
+pub fn open_existing(dev: &Object<Device>, c: &Call) -> u64 {
+    let (address, size) = (c.args[1] as usize, c.args[2]);
+    if address == 0 || size == 0 || !address.is_multiple_of(65536) {
+        return hr::E_INVALIDARG;
+    }
+    let desc = HeapDesc {
+        SizeInBytes: size,
+        // CUSTOM, WRITE_BACK, L0; SHARED | SHARED_CROSS_ADAPTER | buffers only, as D3D12 reports.
+        Properties: HeapProperties { Type: 4, CPUPageProperty: 3, MemoryPoolPreference: 1, CreationNodeMask: 1, VisibleNodeMask: 1 },
+        Alignment: 65536,
+        Flags: 0x1 | 0x20 | 0xc0,
+    };
+    let heap = Heap { memory: HeapBacking::Process(address), desc };
+    com::make(g::VTBL_ID3D12HEAP1, Kind::Heap, &HEAP_OBJECT_IIDS, Some(&dev.header), heap, c.args[3], c.args[4])
+}
+
+/// `GetCustomHeapProperties`: the CUSTOM heap that stands for a type, on a GPU sharing the
+/// CPU's memory (one pool, L0).
+pub fn custom_heap(heap_type: u32) -> HeapProperties {
+    let page = match heap_type {
+        2 | 5 => 2, // UPLOAD, GPU_UPLOAD: WRITE_COMBINE
+        3 => 3,     // READBACK: WRITE_BACK
+        _ => 1,     // DEFAULT: NOT_AVAILABLE
+    };
+    HeapProperties { Type: 4, CPUPageProperty: page, MemoryPoolPreference: 1, CreationNodeMask: 1, VisibleNodeMask: 1 }
 }
 
 static HEAP_OBJECT_IIDS: [Guid; 5] =
@@ -269,24 +424,29 @@ pub fn create_heap_object(dev: &Object<Device>, desc: u64, riid: u64, out: u64) 
     if desc.Flags & HEAP_FLAG_CREATE_NOT_ZEROED == 0 {
         core.zero_later(&dev.inner.core);
     }
-    let obj = com::create(g::VTBL_ID3D12HEAP1, Kind::Heap, &HEAP_OBJECT_IIDS, Some(&dev.header), Heap { core, desc });
-    // SAFETY: just created.
-    let header = unsafe { &(*obj).header };
-    let result = com::query(header, riid, out);
-    com::release(header);
-    result
+    let heap = Heap { memory: HeapBacking::Metal(core), desc };
+    com::make(g::VTBL_ID3D12HEAP1, Kind::Heap, &HEAP_OBJECT_IIDS, Some(&dev.header), heap, riid, out)
 }
 
-/// `CreatePlacedResource(heap, offset, desc, state, clear, riid, out)`.
-pub fn create_placed(dev: &Object<Device>, c: &Call) -> u64 {
+/// Every `CreatePlacedResource(heap, offset, desc, state, clear, ..., riid, out)`; see
+/// [`committed`].
+pub fn placed(dev: &Object<Device>, c: &Call, castable: Option<&[u32]>, riid: u64, out: u64) -> u64 {
     // SAFETY: a heap of ours and a `const D3D12_RESOURCE_DESC *`.
     let (Some(heap), Some(desc)) = (unsafe { com::get::<Heap>(c.args[1], Kind::Heap) }, unsafe { types::read::<ResourceDesc>(c.args[3]) })
     else {
         return hr::E_INVALIDARG;
     };
     let offset = c.args[2] as usize;
+    let mut twin = None;
     let memory = if desc.Dimension == 1 {
-        match heap.inner.core.buffer(offset, desc.Width.max(1) as usize) {
+        let len = desc.Width.max(1) as usize;
+        let made = match &heap.inner.memory {
+            HeapBacking::Metal(h) => h.buffer(offset, len),
+            HeapBacking::Process(_) if offset + len > heap.inner.desc.SizeInBytes as usize => return hr::E_INVALIDARG,
+            // SAFETY: inside the allocation the game opened, which it keeps while it's in use.
+            HeapBacking::Process(address) => unsafe { dev.inner.core.buffer_over_memory(address + offset, len) },
+        };
+        match made {
             Ok(b) => Memory::Buffer(b),
             Err(e) => {
                 doors_d3d12::unsupported!("CreatePlacedResource buffer at {offset}: {e}");
@@ -294,8 +454,15 @@ pub fn create_placed(dev: &Object<Device>, c: &Call) -> u64 {
             }
         }
     } else {
-        let Some(td) = texture_desc(&desc) else { return hr::E_INVALIDARG };
-        match heap.inner.core.texture(offset, &td) {
+        let Some(mut td) = texture_desc(&desc) else { return hr::E_INVALIDARG };
+        if castable.is_some_and(|c| reinterprets(desc.Format, c)) {
+            td.flags |= doors_d3d12::resource::flags::CASTABLE;
+        }
+        let HeapBacking::Metal(metal) = &heap.inner.memory else { return hr::E_INVALIDARG };
+        if storage_of(&heap.inner.desc.Properties) == Storage::Private {
+            (td, twin) = made_as(dev, td, c.args[4] as u32, castable.is_some());
+        }
+        match metal.texture(offset, &td) {
             Ok(t) => Memory::Texture(t),
             Err(e) => {
                 doors_d3d12::unsupported!("CreatePlacedResource texture at {offset} {desc:?}: {e}");
@@ -303,10 +470,13 @@ pub fn create_placed(dev: &Object<Device>, c: &Call) -> u64 {
             }
         }
     };
-    finish(dev, memory, desc, heap.inner.desc.Properties, c.args[6], c.args[7])
+    finish(dev, memory, twin, desc, (c.args[4] as u32, castable.is_some()), heap.inner.desc.Properties, riid, out)
 }
 
 pub fn heap_object_method(index: usize, c: &mut Call) -> Option<u64> {
+    if matches!(index, g::ID3D12HEAP1_GETPROTECTEDRESOURCESESSION | g::ID3D12RESOURCE1_GETPROTECTEDRESOURCESESSION) {
+        return Some(hr::DXGI_ERROR_NOT_FOUND); // nothing is protected
+    }
     if index != g::ID3D12HEAP_GETDESC {
         return None;
     }
@@ -323,7 +493,11 @@ pub fn new_texture(dev: &Object<Device>, texture: Texture, desc: ResourceDesc) -
         memory: Memory::Texture(texture),
         desc,
         heap: HeapProperties { Type: 1, ..HeapProperties::default() },
+        feedback_region: [0; 3],
         views: Mutex::new(Vec::new()),
+        twin: None,
+        noted: DOESNT_CONCERN.into(),
+        _structures: None,
     };
     com::create(g::VTBL_ID3D12RESOURCE2, Kind::Resource, &RESOURCE_IIDS, Some(&dev.header), resource)
 }
@@ -430,6 +604,9 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             | g::ID3D12RESOURCE_GETDESC
             | g::ID3D12RESOURCE_GETGPUVIRTUALADDRESS
             | g::ID3D12RESOURCE_GETHEAPPROPERTIES
+            | g::ID3D12RESOURCE_WRITETOSUBRESOURCE
+            | g::ID3D12RESOURCE_READFROMSUBRESOURCE
+            | g::ID3D12RESOURCE2_GETDESC1
     ) {
         return None;
     }
@@ -438,8 +615,9 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
         g::ID3D12RESOURCE_MAP => {
             // Unified memory: the CPU pointer is the buffer's own storage, no staging.
             let Some(b) = r.inner.buffer() else {
-                doors_d3d12::unsupported!("Map of a texture");
-                return Some(hr::E_INVALIDARG);
+                // Mapping a texture gives no pointer: it's for Write/ReadToSubresource.
+                let ok = c.args[3] == 0 && r.inner.texture().is_some_and(Texture::cpu_visible);
+                return Some(if ok { hr::S_OK } else { hr::E_INVALIDARG });
             };
             // SAFETY: CPU-visible storage; D3D12 makes the app synchronize with the GPU.
             let Some(bytes) = (unsafe { b.map::<u8>() }) else {
@@ -451,6 +629,31 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             hr::S_OK
         }
         g::ID3D12RESOURCE_UNMAP => 0,
+        g::ID3D12RESOURCE_WRITETOSUBRESOURCE => {
+            // (subresource, box, data, row pitch, slice pitch)
+            let a = c.args;
+            let Some(t) = r.inner.texture() else { return Some(hr::E_INVALIDARG) };
+            // SAFETY: the game's data at those pitches; it synchronizes with the GPU.
+            let ok = unsafe { t.write_from_cpu(a[1] as u32, crate::list::region(a[2]), a[3] as *const u8, a[4] as u32 as usize, a[5] as u32 as usize) };
+            if ok { hr::S_OK } else { hr::E_INVALIDARG }
+        }
+        g::ID3D12RESOURCE_READFROMSUBRESOURCE => {
+            // (data, row pitch, slice pitch, subresource, box)
+            let a = c.args;
+            let Some(t) = r.inner.texture() else { return Some(hr::E_INVALIDARG) };
+            // SAFETY: as above.
+            let ok = unsafe { t.read_to_cpu(a[4] as u32, crate::list::region(a[5]), a[1] as *mut u8, a[2] as u32 as usize, a[3] as u32 as usize) };
+            if ok { hr::S_OK } else { hr::E_INVALIDARG }
+        }
+        g::ID3D12RESOURCE2_GETDESC1 => {
+            // D3D12_RESOURCE_DESC1: the desc, then the sampler feedback mip region.
+            // SAFETY: the hidden return pointer.
+            unsafe {
+                types::write(c.args[1], r.inner.desc);
+                types::write(c.args[1] + 52, r.inner.feedback_region);
+            }
+            c.args[1]
+        }
         g::ID3D12RESOURCE_GETDESC => {
             // SAFETY: the hidden return pointer.
             unsafe { types::write(c.args[1], r.inner.desc) };
@@ -505,7 +708,7 @@ impl Drop for DescriptorHeap {
         {
             // SAFETY: the heap's `len()` descriptors, still alive.
             let slots = unsafe { std::slice::from_raw_parts(heap.cpu_address() as *const Descriptor, heap.len()) };
-            for d in slots.iter().filter(|d| d.metadata >> 63 == 1) {
+            for d in slots.iter().filter(|d| d.buffer_view().is_some()) {
                 crate::typed_views::forgot(d);
             }
         }
@@ -625,6 +828,13 @@ fn mip_range(most_detailed: u32, levels: u32, total: u32) -> (u32, u32) {
 pub fn srv(dev: &Object<Device>, c: &Call) {
     // SAFETY: an optional `const D3D12_SHADER_RESOURCE_VIEW_DESC *`.
     let desc = unsafe { types::read::<ShaderResourceViewDesc>(c.args[2]) };
+    if let Some(d) = desc.filter(|d| d.ViewDimension == 11) {
+        // RAYTRACING_ACCELERATION_STRUCTURE: named by address, with no resource. A null one's
+        // header is zeros, which rays miss.
+        let address = u64::from(d.u[0]) | (u64::from(d.u[1]) << 32);
+        let address = if address == 0 { dev.inner.core.null_buffer().map_or(0, |b| b.gpu_address()) } else { address };
+        return put(c.args[3], Descriptor { gpu_va: address, ..Descriptor::default() });
+    }
     let Some(r) = this(c.args[1]) else {
         // SRV buffer flags are in the fifth word, after the 64-bit first element.
         let d = desc.map(|d| (d.ViewDimension, d.Format, d.u[3] != 0 || d.u[4] & 1 != 0));
@@ -698,9 +908,6 @@ pub fn uav(dev: &Object<Device>, c: &Call) {
         let d = desc.map(|d| (d.ViewDimension, d.Format, d.u[3] != 0 || d.u[6] & 1 != 0));
         return put(c.args[4], null_view(dev, d));
     };
-    if c.args[2] != 0 {
-        doors_d3d12::unsupported!("UAV with a counter resource: counter ignored");
-    }
     // SAFETY: an optional `const D3D12_UNORDERED_ACCESS_VIEW_DESC *`.
     let desc = unsafe { types::read::<UnorderedAccessViewDesc>(c.args[3]) };
     let r = &r.inner;
@@ -719,7 +926,15 @@ pub fn uav(dev: &Object<Device>, c: &Call) {
             }
             elem
         };
-        return put(c.args[4], Descriptor::buffer(b.gpu_address() + first * stride, count * stride));
+        let (at, len) = (b.gpu_address() + first * stride, count * stride);
+        let counter = this(c.args[2]).and_then(|k| {
+            let offset = u64::from(d.u[4]) | (u64::from(d.u[5]) << 32);
+            k.inner.counter(&dev.inner.core, offset)
+        });
+        return put(c.args[4], match counter {
+            Some((view, skip)) => Descriptor::counted_buffer(at, len, &view, skip),
+            None => Descriptor::buffer(at, len),
+        });
     }
     let slices = r.slices();
     let (format, ty, m, s) = match desc {
@@ -739,7 +954,7 @@ pub fn uav(dev: &Object<Device>, c: &Call) {
             }
         }
     };
-    if let Some(v) = r.view(format, ty, m, s) {
+    if let Some(v) = r.view_mapped(format, ty, m, s, None, r.twin.is_some()) {
         put(c.args[4], Descriptor::texture(&v, 0.0));
     }
 }
@@ -855,14 +1070,14 @@ pub fn dsv(c: &Call) {
 
 /// Samplers made so far, by description: D3D12 writes samplers straight into heaps with no
 /// object to own them, and games reuse a handful of descriptions.
-static SAMPLERS: Mutex<Vec<(types::SamplerDesc, Sampler)>> = Mutex::new(Vec::new());
+static SAMPLERS: Mutex<Vec<((types::SamplerDesc, bool), Sampler)>> = Mutex::new(Vec::new());
 
 /// `CreateSampler(desc, handle)`.
-pub fn sampler(dev: &Object<Device>, c: &Call) {
+pub fn sampler(dev: &Object<Device>, c: &Call, unnormalized: bool) {
     // SAFETY: a `const D3D12_SAMPLER_DESC *`.
     let Some(d) = (unsafe { types::read::<types::SamplerDesc>(c.args[1]) }) else { return };
     let mut cache = SAMPLERS.lock().unwrap_or_else(|e| e.into_inner());
-    let s = match cache.iter().find(|(k, _)| *k == d) {
+    let s = match cache.iter().find(|(k, _)| *k == (d, unnormalized)) {
         Some((_, s)) => s.clone(),
         None => {
             let desc = SamplerDesc {
@@ -874,10 +1089,11 @@ pub fn sampler(dev: &Object<Device>, c: &Call) {
                 border_color: d.BorderColor,
                 min_lod: d.MinLOD,
                 max_lod: d.MaxLOD,
+                unnormalized,
             };
             match dev.inner.core.sampler(&desc) {
                 Ok(s) => {
-                    cache.push((d, s.clone()));
+                    cache.push(((d, unnormalized), s.clone()));
                     s
                 }
                 Err(e) => {

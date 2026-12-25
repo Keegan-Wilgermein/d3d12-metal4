@@ -46,18 +46,18 @@ fragment int4 doors_clear_sint(constant int4 &c [[buffer(1)]]) { return c; }
 
 // ClearUnorderedAccessView*: one thread per texel or word.
 #define DOORS_UAV_CLEARS(T, S) \
-kernel void doors_uav_##S##_1d(texture1d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width()) t.write(v, p.x); } \
-kernel void doors_uav_##S##_1da(texture1d_array<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width() && p.y < t.get_array_size()) t.write(v, p.x, p.y); } \
-kernel void doors_uav_##S##_2d(texture2d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width() && p.y < t.get_height()) t.write(v, p.xy); } \
-kernel void doors_uav_##S##_2da(texture2d_array<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width() && p.y < t.get_height() && p.z < t.get_array_size()) t.write(v, p.xy, p.z); } \
-kernel void doors_uav_##S##_3d(texture3d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width() && p.y < t.get_height() && p.z < t.get_depth()) t.write(v, p); } \
-kernel void doors_uav_##S##_buf(texture_buffer<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], uint3 p [[thread_position_in_grid]]) \
-    { if (p.x < t.get_width()) t.write(v, p.x); }
+kernel void doors_uav_##S##_1d(texture1d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.x += o.x; if (p.x < t.get_width()) t.write(v, p.x); } \
+kernel void doors_uav_##S##_1da(texture1d_array<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.x += o.x; if (p.x < t.get_width() && p.y < t.get_array_size()) t.write(v, p.x, p.y); } \
+kernel void doors_uav_##S##_2d(texture2d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.xy += o; if (p.x < t.get_width() && p.y < t.get_height()) t.write(v, p.xy); } \
+kernel void doors_uav_##S##_2da(texture2d_array<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.xy += o; if (p.x < t.get_width() && p.y < t.get_height() && p.z < t.get_array_size()) t.write(v, p.xy, p.z); } \
+kernel void doors_uav_##S##_3d(texture3d<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.xy += o; if (p.x < t.get_width() && p.y < t.get_height() && p.z < t.get_depth()) t.write(v, p); } \
+kernel void doors_uav_##S##_buf(texture_buffer<T, access::write> t [[texture(0)]], constant vec<T, 4> &v [[buffer(0)]], constant uint2 &o [[buffer(1)]], uint3 p [[thread_position_in_grid]]) \
+    { p.x += o.x; if (p.x < t.get_width()) t.write(v, p.x); }
 DOORS_UAV_CLEARS(float, f)
 DOORS_UAV_CLEARS(uint, u)
 DOORS_UAV_CLEARS(int, i)
@@ -87,6 +87,11 @@ pub(crate) fn colour_kind(format: MTLPixelFormat) -> Kind {
     }
 }
 
+/// Whether a format's channels read as floats (normalized ones too).
+pub fn is_float(format: MTLPixelFormat) -> bool {
+    colour_kind(format) == Kind::Float && !crate::resource::is_depth(format)
+}
+
 fn has_stencil(format: MTLPixelFormat) -> bool {
     matches!(format, MTLPixelFormat::Depth32Float_Stencil8 | MTLPixelFormat::X32_Stencil8)
 }
@@ -114,7 +119,7 @@ impl Clears {
         let device = library.device();
         if self.uav_table.is_none() {
             let d = MTL4ArgumentTableDescriptor::new();
-            d.setMaxBufferBindCount(2);
+            d.setMaxBufferBindCount(3);
             d.setMaxTextureBindCount(1);
             self.uav_table = Some(device.newArgumentTableWithDescriptor_error(&d).ok()?);
         }
@@ -304,7 +309,7 @@ impl UavValue {
     /// The value as a texture of `format` takes it: 16 bytes of float4, uint4 or int4.
     ///
     /// D3D12 converts float values to integer formats, and copies uint values bit for bit into
-    /// float formats' channels; the latter is exact for 32-bit channels (and for zero).
+    /// float formats' channels: each channel's low bits, whatever its width.
     fn for_format(self, format: MTLPixelFormat) -> (Kind, [u8; 16]) {
         let kind = colour_kind(format);
         let words: [u32; 4] = match (self, kind) {
@@ -312,21 +317,55 @@ impl UavValue {
             (UavValue::Float(v), Kind::Uint) => v.map(|f| f as u32),
             (UavValue::Float(v), Kind::Sint) => v.map(|f| f as i32 as u32),
             (UavValue::Float(v), _) => v.map(f32::to_bits),
-            (UavValue::Uint(v), _) => {
-                let wide = matches!(format, MTLPixelFormat::R32Float | MTLPixelFormat::RG32Float | MTLPixelFormat::RGBA32Float);
-                if !wide && v != [0; 4] {
-                    crate::unsupported!("ClearUnorderedAccessViewUint on a {format:?} view: values converted, not copied bitwise");
-                    v.map(|u| (u as f32).to_bits())
-                } else {
-                    v
-                }
-            }
+            (UavValue::Uint(v), _) => channel_bits(format, v).map(f32::to_bits),
         };
         let mut bytes = [0u8; 16];
         for (i, w) in words.iter().enumerate() {
             bytes[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
         }
         (kind, bytes)
+    }
+}
+
+/// The floats whose encoding in `format` is each channel's low bits of `v`, so that writing them
+/// stores those bits.
+fn channel_bits(format: MTLPixelFormat, v: [u32; 4]) -> [f32; 4] {
+    use MTLPixelFormat as P;
+    // A float of `mantissa` bits under 5 of exponent (and a sign, for half floats).
+    fn small(bits: u32, mantissa: u32, signed: bool) -> f32 {
+        let (m, e) = (bits & ((1 << mantissa) - 1), (bits >> mantissa) & 0x1f);
+        let unit = 1.0 / (1u32 << mantissa) as f32;
+        let value = match e {
+            0 => m as f32 * unit * 2f32.powi(-14),
+            31 if m == 0 => f32::INFINITY,
+            31 => f32::NAN,
+            _ => (1.0 + m as f32 * unit) * 2f32.powi(e as i32 - 15),
+        };
+        if signed && bits >> (mantissa + 5) & 1 == 1 { -value } else { value }
+    }
+    let unorm = |bits: u32, v: u32| {
+        let max = (1u32 << bits) - 1;
+        (v & max) as f32 / max as f32
+    };
+    let snorm = |bits: u32, v: u32| {
+        let shift = 32 - bits;
+        (((v << shift) as i32 >> shift) as f32 / ((1u32 << (bits - 1)) - 1) as f32).max(-1.0)
+    };
+    match format {
+        P::R32Float | P::RG32Float | P::RGBA32Float => v.map(f32::from_bits),
+        P::R16Float | P::RG16Float | P::RGBA16Float => v.map(|u| small(u, 10, true)),
+        P::R8Unorm | P::A8Unorm | P::RG8Unorm | P::RGBA8Unorm | P::BGRA8Unorm => v.map(|u| unorm(8, u)),
+        P::R8Snorm | P::RG8Snorm | P::RGBA8Snorm => v.map(|u| snorm(8, u)),
+        P::R16Unorm | P::RG16Unorm | P::RGBA16Unorm => v.map(|u| unorm(16, u)),
+        P::R16Snorm | P::RG16Snorm | P::RGBA16Snorm => v.map(|u| snorm(16, u)),
+        P::RGB10A2Unorm => [unorm(10, v[0]), unorm(10, v[1]), unorm(10, v[2]), unorm(2, v[3])],
+        P::RG11B10Float => [small(v[0] & 0x7ff, 6, false), small(v[1] & 0x7ff, 6, false), small(v[2] & 0x3ff, 5, false), 1.0],
+        _ => {
+            if v != [0; 4] {
+                crate::unsupported!("ClearUnorderedAccessViewUint on a {format:?} view: values converted, not copied bitwise");
+            }
+            v.map(|u| u as f32)
+        }
     }
 }
 
@@ -357,8 +396,9 @@ impl CommandList {
         self.run_uav_kernel("doors_uav_words", None, &[(0, value), (1, buffer.gpu_address() + offset)], grid);
     }
 
-    /// `ClearUnorderedAccessView*` on a texture view, or a typed buffer's texture-buffer view.
-    pub fn clear_texture_uav(&mut self, texture: &Texture, value: UavValue) {
+    /// `ClearUnorderedAccessView*` on a texture view, or a typed buffer's texture-buffer view:
+    /// all of it, or `rects` of it (in every slice).
+    pub fn clear_texture_uav(&mut self, texture: &Texture, value: UavValue, rects: &[Rect]) {
         let t = texture.metal();
         let (kind, bytes) = value.for_format(t.pixelFormat());
         let prefix = match kind {
@@ -381,11 +421,22 @@ impl CommandList {
         crate::trace!("ClearUnorderedAccessView({shape} {:?}, {value:?})", t.pixelFormat());
         let name: &'static str = UAV_KERNELS.iter().find(|n| **n == format!("doors_uav_{prefix}_{shape}")).copied().expect("every kernel listed");
         let value = crate::metal4::ring(&mut self.ring).push(&bytes, 16);
-        let grid = MTLSize { width: grid.0, height: grid.1, depth: grid.2 };
-        self.run_uav_kernel(name, Some(texture.resource_id()), &[(0, value)], grid);
+        // Rectangles cover texels; a 1D array's second grid axis is its slices, and stays whole.
+        let whole = Rect { left: 0, top: 0, right: i32::MAX, bottom: i32::MAX };
+        for r in if rects.is_empty() { std::slice::from_ref(&whole) } else { rects } {
+            let span = |lo: i32, hi: i32, size: usize| {
+                let (lo, hi) = ((lo.max(0) as usize).min(size), (hi.max(0) as usize).min(size));
+                (lo, hi.saturating_sub(lo))
+            };
+            let (x, width) = span(r.left, r.right, grid.0);
+            let (y, height) = if shape == "1da" { (0, grid.1) } else { span(r.top, r.bottom, grid.1) };
+            let origin = u64::from(x as u32) | (u64::from(y as u32) << 32);
+            let origin = crate::metal4::ring(&mut self.ring).push(&origin.to_le_bytes(), 16);
+            self.run_uav_kernel(name, Some(texture.resource_id()), &[(0, value), (1, origin)], MTLSize { width, height, depth: grid.2 });
+        }
     }
 
-    fn run_uav_kernel(&mut self, name: &'static str, texture: Option<u64>, buffers: &[(usize, u64)], grid: MTLSize) {
+    pub(crate) fn run_uav_kernel(&mut self, name: &'static str, texture: Option<u64>, buffers: &[(usize, u64)], grid: MTLSize) {
         if grid.width == 0 || grid.height == 0 || grid.depth == 0 {
             return;
         }
@@ -424,7 +475,7 @@ impl CommandList {
 
     /// D3D12 orders a UAV clear before later work with a UAV barrier the app issues, but that
     /// barrier maps to shader stages, and a fill runs as a blit: so the clear orders itself.
-    fn after_uav_clear(&mut self) {
+    pub(crate) fn after_uav_clear(&mut self) {
         let stages = MTLStages::Dispatch | MTLStages::Blit;
         if let Some(enc) = self.compute.as_deref() {
             enc.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(stages, stages, MTL4VisibilityOptions::Device);
@@ -498,6 +549,8 @@ mod tests {
             .texture(&TextureDesc { flags: uav, mip_levels: 1, depth_or_array_size: 3, ..TextureDesc::tex2d(2, 8, 8) }, Storage::Shared)
             .unwrap();
         let float2d = dev.texture(&TextureDesc { flags: uav, mip_levels: 1, ..TextureDesc::tex2d(41, 4, 4) }, Storage::Shared).unwrap();
+        let half = dev.texture(&TextureDesc { flags: uav, mip_levels: 1, ..TextureDesc::tex2d(10, 4, 4) }, Storage::Shared).unwrap();
+        let packed = dev.texture(&TextureDesc { flags: uav, mip_levels: 1, ..TextureDesc::tex2d(26, 4, 4) }, Storage::Shared).unwrap();
         let typed = dev.buffer(1024, Storage::Shared).unwrap();
         let (typed_view, _) = dev.typed_buffer_view(&typed, 42, 0, 256, true).unwrap();
         assert_eq!(array.metal().textureType(), MTLTextureType::Type2DArray);
@@ -505,10 +558,16 @@ mod tests {
         let mut list = dev.command_list().unwrap();
         list.clear_buffer_uav(&buf, 0, 1024, 0); // a fill
         list.clear_buffer_uav(&buf, 2048, 1024, 0x1234_5678); // the word kernel
-        list.clear_texture_uav(&uint2d, UavValue::Uint([7, 0, 0, 0]));
-        list.clear_texture_uav(&array, UavValue::Float([0.5, 1.0, 2.0, 4.0]));
-        list.clear_texture_uav(&float2d, UavValue::Uint([1.5f32.to_bits(), 0, 0, 0]));
-        list.clear_texture_uav(&typed_view, UavValue::Uint([9, 0, 0, 0]));
+        list.clear_texture_uav(&uint2d, UavValue::Uint([7, 0, 0, 0]), &[]);
+        list.clear_texture_uav(&array, UavValue::Float([0.5, 1.0, 2.0, 4.0]), &[]);
+        list.clear_texture_uav(&float2d, UavValue::Uint([1.5f32.to_bits(), 0, 0, 0]), &[]);
+        list.clear_texture_uav(&typed_view, UavValue::Uint([9, 0, 0, 0]), &[]);
+        // Two rectangles, one past the edge.
+        let rect = |left, top, right, bottom| Rect { left, top, right, bottom };
+        list.clear_texture_uav(&uint2d, UavValue::Uint([8, 0, 0, 0]), &[rect(2, 3, 4, 5), rect(30, 15, 99, 99)]);
+        // Bits, not values, in narrow float formats: 0.5 in half floats, 11-bit 1.0 and 10-bit 2.0.
+        list.clear_texture_uav(&half, UavValue::Uint([0x3800, 0xc000, 0, 0x3c00]), &[]);
+        list.clear_texture_uav(&packed, UavValue::Uint([0x3c0, 0, 0x200, 0]), &[]);
         run(&dev, &mut list);
 
         // SAFETY: the GPU is done.
@@ -517,7 +576,11 @@ mod tests {
         assert!(words[256..512].iter().all(|&w| w == 0xdead_beef), "between the two clears untouched");
         assert!(words[512..768].iter().all(|&w| w == 0x1234_5678), "word pattern");
         assert!(words[768..].iter().all(|&w| w == 0xdead_beef), "after them untouched");
-        assert_eq!(u32::from_le_bytes(texel::<4>(&uint2d, 32, 16, 0)), 7, "the far corner of an odd-sized texture");
+        let word = |x, y| u32::from_le_bytes(texel::<4>(&uint2d, x, y, 0));
+        assert_eq!([word(32, 14), word(2, 2), word(4, 3), word(1, 4), word(29, 16)], [7; 5], "outside the rectangles");
+        assert_eq!([word(2, 3), word(3, 4), word(30, 15), word(32, 16)], [8; 4], "inside them, to the far corner");
+        assert_eq!(texel::<8>(&half, 1, 1, 0), [0, 0x38, 0, 0xc0, 0, 0, 0, 0x3c], "half float bits");
+        assert_eq!(u32::from_le_bytes(texel::<4>(&packed, 1, 1, 0)), 0x3c0 | (0x200 << 22), "R11G11B10 bits");
         let rgba: [u8; 16] = texel(&array, 3, 3, 2);
         let f = |i: usize| f32::from_le_bytes(rgba[4 * i..4 * i + 4].try_into().unwrap());
         assert_eq!([f(0), f(1), f(2), f(3)], [0.5, 1.0, 2.0, 4.0], "the last array slice");

@@ -126,6 +126,18 @@ impl Crumbs {
         (a != 0 && b != 0).then(|| (a as f64 / f, b as f64 / f, slots.len()))
     }
 
+    /// Each encoder's end, in milliseconds, with its label, in the order they were recorded.
+    pub fn ends(&self) -> Vec<(f64, String)> {
+        let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        let stamp = |slot: usize| {
+            let heap = &self.ring.heaps[slot / HEAP];
+            // SAFETY: one entry within the heap; the commit is done.
+            let data = unsafe { heap.resolveCounterRange(NSRange { location: slot % HEAP, length: 1 }) }?;
+            Some(u64::from_le_bytes(data.to_vec().get(..8)?.try_into().ok()?)).filter(|&t| t != 0)
+        };
+        slots.iter().filter_map(|(slot, label)| Some((stamp(*slot)? as f64 * 1000.0 / self.ring.frequency as f64, label.clone()))).collect()
+    }
+
     /// The `n` slowest encoders (time since the timestamp before), with labels.
     pub fn slowest(&self, n: usize) -> Vec<(f64, String)> {
         let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());

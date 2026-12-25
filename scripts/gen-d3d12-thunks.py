@@ -24,10 +24,10 @@ DEFAULT_INCLUDE = os.path.expanduser(
 # (header, most-derived vtable implemented). Each object answers QueryInterface for the
 # versions it really supports (decided on the Unix side); the vtable carries all of them.
 INTERFACES = [
-    ("d3d12.h", "ID3D12Device10"),
-    ("d3d12.h", "ID3D12CommandQueue"),
+    ("d3d12.h", "ID3D12Device14"),
+    ("d3d12.h", "ID3D12CommandQueue1"),
     ("d3d12.h", "ID3D12CommandAllocator"),
-    ("d3d12.h", "ID3D12GraphicsCommandList7"),
+    ("d3d12.h", "ID3D12GraphicsCommandList9"),
     ("d3d12.h", "ID3D12Fence1"),
     ("d3d12.h", "ID3D12Resource2"),
     ("d3d12.h", "ID3D12Heap1"),
@@ -42,7 +42,55 @@ INTERFACES = [
     ("d3d12sdklayers.h", "ID3D12Debug5"),
     ("d3dcommon.h", "ID3D10Blob"),
     ("dxgi1_5.h", "IDXGISwapChain4"),
+    ("d3d12.h", "ID3D12StateObject"),
+    ("d3d12.h", "ID3D12StateObjectProperties2"),
+    ("d3d12.h", "ID3D12ShaderCacheSession"),
+    ("d3d12.h", "ID3D12DeviceRemovedExtendedDataSettings1"),
 ]
+
+# Interfaces newer than llvm-mingw's headers, from Microsoft's (DirectX-Headers): what each adds
+# to the newest version the headers have. (declaring interface, return type, method, parameters
+# after `This`); structs the headers lack are passed as `const void *`.
+EXTENDED = {
+    "ID3D12Device14": ("ID3D12Device10", [
+        ("ID3D12Device11", "void", "CreateSampler2", ["const void *desc", "D3D12_CPU_DESCRIPTOR_HANDLE descriptor"]),
+        ("ID3D12Device12", "D3D12_RESOURCE_ALLOCATION_INFO *", "GetResourceAllocationInfo3",
+         ["D3D12_RESOURCE_ALLOCATION_INFO *__ret", "UINT visible_mask", "UINT count", "const D3D12_RESOURCE_DESC1 *descs",
+          "const UINT32 *castable_counts", "const DXGI_FORMAT *const *castable_formats", "D3D12_RESOURCE_ALLOCATION_INFO1 *infos"]),
+        ("ID3D12Device13", "HRESULT", "OpenExistingHeapFromAddress1", ["const void *address", "SIZE_T size", "REFIID riid", "void **heap"]),
+        ("ID3D12Device14", "HRESULT", "CreateRootSignatureFromSubobjectInLibrary",
+         ["UINT node_mask", "const void *library", "SIZE_T size", "LPCWSTR name", "REFIID riid", "void **root_signature"]),
+    ]),
+    "ID3D12CommandQueue1": ("ID3D12CommandQueue", [
+        ("ID3D12CommandQueue1", "HRESULT", "SetProcessPriority", ["UINT priority"]),
+        ("ID3D12CommandQueue1", "HRESULT", "GetProcessPriority", ["UINT *priority"]),
+        ("ID3D12CommandQueue1", "HRESULT", "SetGlobalPriority", ["UINT priority"]),
+        ("ID3D12CommandQueue1", "HRESULT", "GetGlobalPriority", ["UINT *priority"]),
+    ]),
+    "ID3D12GraphicsCommandList9": ("ID3D12GraphicsCommandList7", [
+        ("ID3D12GraphicsCommandList8", "void", "OMSetFrontAndBackStencilRef", ["UINT front", "UINT back"]),
+        ("ID3D12GraphicsCommandList9", "void", "RSSetDepthBias", ["FLOAT bias", "FLOAT clamp", "FLOAT slope_scaled"]),
+        ("ID3D12GraphicsCommandList9", "void", "IASetIndexBufferStripCutValue", ["UINT value"]),
+    ]),
+    "ID3D12StateObjectProperties2": ("ID3D12StateObjectProperties", [
+        ("ID3D12StateObjectProperties1", "void *", "GetProgramIdentifier", ["void *__ret", "LPCWSTR name"]),
+        ("ID3D12StateObjectProperties2", "HRESULT", "GetGlobalRootSignatureForProgram", ["LPCWSTR name", "REFIID riid", "void **root_signature"]),
+        ("ID3D12StateObjectProperties2", "HRESULT", "GetGlobalRootSignatureForShader", ["LPCWSTR name", "REFIID riid", "void **root_signature"]),
+    ]),
+}
+
+# Their interface IDs.
+EXTENDED_IIDS = {
+    "ID3D12Device11": "5405c344-d457-444e-b4dd-2366e45aee39",
+    "ID3D12Device12": "5af5c532-4c91-4cd0-b541-15a405395fc5",
+    "ID3D12Device13": "14eecffc-4df8-40f7-a118-5c816f45695e",
+    "ID3D12Device14": "5f6e592d-d895-44c2-8e4a-88ad4926d323",
+    "ID3D12GraphicsCommandList8": "ee936ef9-599d-4d28-938e-23c4ad05ce51",
+    "ID3D12GraphicsCommandList9": "34ed2808-ffe6-4c2b-b11a-cabd2b0c59e1",
+    "ID3D12CommandQueue1": "3a3c3165-0ee7-4b8e-a0af-6356b4c3bbb9",
+    "ID3D12StateObjectProperties1": "460caac7-1d24-446a-a184-ca67db494138",
+    "ID3D12StateObjectProperties2": "d5e82917-f0f1-44cf-ae5e-ce222dd0b884",
+}
 
 # Unix functions before the methods: the hand-written entry points (DOORS_* in doors_unixlib.h).
 FIXED = ["probe", "nop", "init", "create_device", "serialize_root_signature",
@@ -54,6 +102,14 @@ FIXED = ["probe", "nop", "init", "create_device", "serialize_root_signature",
 CUSTOM = {
     "ID3D12Fence::SetEventOnCompletion",
     "ID3D12CommandQueue::GetClockCalibration",
+    # Windows handles and memory.
+    "ID3D12Device::CreateSharedHandle",
+    "ID3D12Device::OpenSharedHandle",
+    "ID3D12Device::OpenSharedHandleByName",
+    "ID3D12Device1::SetEventOnMultipleFenceCompletion",
+    "ID3D12Device3::OpenExistingHeapFromAddress",
+    "ID3D12Device3::OpenExistingHeapFromFileMapping",
+    "ID3D12Device13::OpenExistingHeapFromAddress1",
     # Swapchains: frame-latency semaphores, client-rect sizes, and the PE-side factory and outputs.
     "IDXGISwapChain::Present",
     "IDXGISwapChain1::Present1",
@@ -107,7 +163,9 @@ def main():
         if header not in texts:
             with open(os.path.join(include, header)) as f:
                 texts[header] = f.read()
-        methods = parse_vtbl(texts[header], iface)
+        base, added = EXTENDED.get(iface, (iface, []))
+        methods = parse_vtbl(texts[header], base)
+        methods += [(d, ret, name, ["%s *This" % base] + params) for d, ret, name, params in added]
         entries = []
         for declaring, ret, mname, params in methods:
             key = "%s::%s" % (declaring, mname)
@@ -152,8 +210,21 @@ def main():
                 c.append("    return r;")
             c.append("}")
             c.append("")
-        c.append("static const %sVtbl %s_vtbl = {" % (iface, iface))
-        for key, ret, mname, params in entries:
+        base, added = EXTENDED.get(iface, (iface, []))
+        if added:
+            c.append("struct %s_vtbl_type" % iface)
+            c.append("{")
+            c.append("    %sVtbl base;" % base)
+            for _, ret, mname, params in added:
+                c.append("    %s (STDMETHODCALLTYPE *%s)(%s);" % (ret, mname, ", ".join(["%s *This" % base] + params)))
+            c.append("};")
+            c.append("static const struct %s_vtbl_type %s_vtbl = {" % (iface, iface))
+            c.append("    {")
+        else:
+            c.append("static const %sVtbl %s_vtbl = {" % (iface, iface))
+        for i, (key, ret, mname, params) in enumerate(entries):
+            if added and i == len(entries) - len(added):
+                c.append("    },")
             prefix = "doors_custom" if key in CUSTOM else "doors"
             c.append("    %s_%s_%s," % (prefix, iface, mname))
         c.append("};")
@@ -233,9 +304,15 @@ def main():
                                 or name.startswith("IDXGI")):
             continue
         seen.add(name)
+        EXTENDED_IIDS.pop(name, None)  # the headers have caught up
         tail = ", ".join(b.strip() for b in m.group(5).split(","))
         r.append("pub const IID_%s: crate::com::Guid = crate::com::Guid(0x%s, 0x%s, 0x%s, [%s]);"
                  % (name.upper(), m.group(2), m.group(3), m.group(4), tail))
+    for name, text in EXTENDED_IIDS.items():
+        seen.add(name)
+        a, b, d, e, f = text.split("-")
+        tail = ", ".join("0x" + (e + f)[i:i + 2] for i in range(0, 16, 2))
+        r.append("pub const IID_%s: crate::com::Guid = crate::com::Guid(0x%s, 0x%s, 0x%s, [%s]);" % (name.upper(), a, b, d, tail))
     r.append("")
     r.append("/// Interface names by IID, for the log.")
     r.append("pub const IID_NAMES: &[(crate::com::Guid, &str)] = &[")

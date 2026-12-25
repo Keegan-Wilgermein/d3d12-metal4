@@ -23,14 +23,19 @@ mod device;
 mod features;
 mod fence;
 mod generated;
+mod library;
 mod list;
+mod passes;
 mod pipeline;
 mod query;
 mod queue;
 mod resource;
 mod rootsig;
+mod shader_cache;
 mod signature;
+mod state_object;
 mod swapchain;
+mod tiles;
 mod typed_views;
 mod types;
 
@@ -88,6 +93,7 @@ fn dispatch(index: usize, c: &mut Call) -> u32 {
         g::GET_DEBUG_INTERFACE => c.ret = debug::get_interface(c),
         g::FENCE_WAIT => c.ret = fence::wait(c),
         g::SERIALIZE_ROOT_SIGNATURE => c.ret = rootsig::serialize(c),
+        g::CREATE_ROOT_SIGNATURE_DESERIALIZER => c.ret = rootsig::create_deserializer(c),
         g::ADAPTER_INFO => c.ret = device::adapter_info(c),
         g::CREATE_SWAPCHAIN => c.ret = swapchain::create(c),
         g::PRESENT_WAIT => c.ret = swapchain::present_wait(c),
@@ -110,6 +116,11 @@ fn dispatch(index: usize, c: &mut Call) -> u32 {
                 .or_else(|| resource::heap_object_method(index, c))
                 .or_else(|| list::method(index, c))
                 .or_else(|| swapchain::method(index, c))
+                .or_else(|| pipeline::method(index, c))
+                .or_else(|| library::method(index, c))
+                .or_else(|| state_object::method(index, c))
+                .or_else(|| shader_cache::method(index, c))
+                .or_else(|| rootsig::method(index, c))
                 .or_else(|| blob::method(index, c))
                 .or_else(|| debug::method(index, c));
             c.ret = handled.unwrap_or_else(|| not_implemented(index));

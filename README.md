@@ -5,8 +5,8 @@ under Wine on an Apple silicon Mac, and calls Metal directly, with no Vulkan lay
 
 **Status: early, but it runs real games.** Horizon Zero Dawn and Satisfactory have both been
 played on it, on an M3. Feature level 12_1 is reported, with gaps. Read
-[what's missing](docs/d3d12-coverage.md) before you rely on it. There are no ray tracing, mesh
-shaders or variable-rate shading yet.
+[what's missing](docs/d3d12-coverage.md) before you rely on it. Ray tracing, mesh shaders,
+geometry shaders and tessellation work. Variable-rate shading and sampler feedback don't.
 
 ## How it works
 
@@ -17,9 +17,10 @@ game (x64 under FEX, or arm64)
             └─ renderer        Metal 4 queues, passes, shaders   crates/doors-d3d12
 ```
 
-- **Shaders:** DXIL goes through Apple's Metal shader converter. Shader model 5 (DXBC) vertex,
-  pixel and compute shaders go through this project's own translator.
+- **Shaders:** DXIL goes through Apple's Metal shader converter. Shader model 5 (DXBC) shaders
+  go through this project's own translator.
 - **Low overhead:** recording a draw costs 3–5 ns more than hand-written Metal 4 (M3, release build).
+- **Cheap calls:** a D3D12 call from x86-64 code under FEX costs about 15 ns.
 - **Descriptor heaps** are plain GPU memory, so `CopyDescriptors` is a `memcpy`.
 
 ## Requirements

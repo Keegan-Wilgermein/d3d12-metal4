@@ -18,6 +18,8 @@
 //! Everything is hazard-untracked (D3D12 apps declare their own barriers) and made resident on
 //! the device's residency set when created.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
@@ -32,7 +34,7 @@ use crate::metal4::{Buffer, Device, Error, Result};
 use crate::state::{self, Storage};
 
 /// The 64-bit handle Metal shaders use to find a texture or sampler in an argument buffer.
-fn resource_id(id: MTLResourceID) -> u64 {
+pub(crate) fn resource_id(id: MTLResourceID) -> u64 {
     // SAFETY: `MTLResourceID` is `#[repr(C)]` around a single `u64`.
     unsafe { std::mem::transmute::<MTLResourceID, u64>(id) }
 }
@@ -79,6 +81,8 @@ pub mod flags {
     pub const ALLOW_DEPTH_STENCIL: u32 = 0x2;
     pub const ALLOW_UNORDERED_ACCESS: u32 = 0x4;
     pub const DENY_SHADER_RESOURCE: u32 = 0x8;
+    /// Doors' own: created with a list of formats it may be viewed in (`CreateCommittedResource3`).
+    pub const CASTABLE: u32 = 0x8000_0000;
 }
 
 impl TextureDesc {
@@ -108,7 +112,7 @@ impl TextureDesc {
         32 - largest.max(1).leading_zeros()
     }
 
-    fn metal(&self, storage: Storage) -> Result<Retained<MTLTextureDescriptor>> {
+    pub(crate) fn metal(&self, storage: Storage) -> Result<Retained<MTLTextureDescriptor>> {
         let Some(info) = format::translate(self.format) else {
             unsupported!("texture format DXGI {}", self.format);
             return Err(Error::Create("texture in this DXGI format"));
@@ -151,8 +155,20 @@ impl TextureDesc {
                 usage |= MTLTextureUsage::ShaderAtomic;
             }
         }
-        if info.typeless {
+        let target = self.flags & (flags::ALLOW_RENDER_TARGET | flags::ALLOW_UNORDERED_ACCESS) == flags::ALLOW_RENDER_TARGET;
+        if self.flags & flags::CASTABLE != 0 || (info.typeless && !(target && compress_typeless())) {
             usage |= MTLTextureUsage::PixelFormatView; // typed views reinterpret it
+        }
+        if crate::pass_stats::enabled() && self.flags & flags::ALLOW_RENDER_TARGET != 0 && self.width as u64 * self.height as u64 >= 1 << 19 {
+            unsupported!(
+                "debug: target {}x{} format {} flags {:#x} typeless {}: {}",
+                self.width,
+                self.height,
+                self.format,
+                self.flags,
+                info.typeless,
+                if usage.intersects(MTLTextureUsage::PixelFormatView | MTLTextureUsage::ShaderWrite) { "uncompressed" } else { "compressed" }
+            );
         }
         let (mode, _) = storage_mode(storage);
         // SAFETY: plain property setters on a fresh descriptor; values are validated above.
@@ -176,6 +192,23 @@ impl TextureDesc {
     }
 }
 
+/// `DOORS_D3D12_COMPRESS_TYPELESS=1`: typeless render targets are only viewed in the format Metal
+/// has them in, or its sRGB twin, so Metal may compress them. They then cost as little as half
+/// the GPU time to draw and sample. A game that views one another way (as integers, say) reads
+/// nonsense, which the log tells: it can't be known when the texture is made.
+fn compress_typeless() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DOORS_D3D12_COMPRESS_TYPELESS").is_some_and(|v| v == "1"))
+}
+
+fn without_srgb(f: MTLPixelFormat) -> MTLPixelFormat {
+    match f {
+        MTLPixelFormat::RGBA8Unorm_sRGB => MTLPixelFormat::RGBA8Unorm,
+        MTLPixelFormat::BGRA8Unorm_sRGB => MTLPixelFormat::BGRA8Unorm,
+        other => other,
+    }
+}
+
 // SAFETY: Metal resources may be used from any thread; their contents are the app's to
 // synchronize, as in D3D12.
 unsafe impl Send for Texture {}
@@ -191,13 +224,21 @@ unsafe impl Sync for DescriptorHeap {}
 #[derive(Clone)]
 pub struct Texture {
     pub(crate) texture: Retained<ProtocolObject<dyn MTLTexture>>,
-    id: u64,
+    pub(crate) id: u64,
     /// The residency of the allocation behind it (shared by views of one texture).
-    resident: Option<std::sync::Arc<crate::metal4::Resident>>,
+    pub(crate) resident: Option<std::sync::Arc<crate::metal4::Resident>>,
     /// Render target views of 3D textures: the first depth slice and how many. Metal attaches
     /// a 3D texture whole and picks a slice (`depthPlane`) or several (layered rendering) in
     /// the pass, so a view can't narrow it.
     pub(crate) planes: (u32, u32),
+    /// D3D12 calls its depth 24-bit normalized; Metal stores floats. Copies to and from buffers
+    /// convert ([`crate::copy`]).
+    pub(crate) d24: bool,
+}
+
+/// `DXGI_FORMAT_R24G8_TYPELESS` and the formats it's viewed in.
+fn is_d24(format: u32) -> bool {
+    matches!(format, 44..=47)
 }
 
 impl Texture {
@@ -247,6 +288,13 @@ impl Texture {
         use objc2_metal::{MTLTextureSwizzle, MTLTextureSwizzleChannels};
         let own = self.texture.pixelFormat();
         let format = if is_depth(own) && !is_depth(format) && format != MTLPixelFormat::X32_Stencil8 { own } else { format };
+        if compress_typeless()
+            && !is_depth(own)
+            && without_srgb(format) != without_srgb(own)
+            && !self.texture.usage().contains(MTLTextureUsage::PixelFormatView)
+        {
+            unsupported!("a {format:?} view of a {own:?} texture compressed for DOORS_D3D12_COMPRESS_TYPELESS: turn that off for this game");
+        }
         // 1D views of the 2D textures that hold D3D12's 1D ones.
         let ty = match ty {
             MTLTextureType::Type1D if self.texture.textureType() == MTLTextureType::Type2D => MTLTextureType::Type2D,
@@ -268,7 +316,7 @@ impl Texture {
         }
         .ok_or(Error::Create("texture view"))?;
         let id = resource_id(texture.gpuResourceID());
-        Ok(Texture { texture, id, planes: (0, 1), resident: self.resident.clone() })
+        Ok(Texture { texture, id, planes: (0, 1), d24: self.d24, resident: self.resident.clone() })
     }
 }
 
@@ -286,6 +334,8 @@ pub struct SamplerDesc {
     pub border_color: [f32; 4],
     pub min_lod: f32,
     pub max_lod: f32,
+    /// Coordinates in texels.
+    pub unnormalized: bool,
 }
 
 impl SamplerDesc {
@@ -300,6 +350,7 @@ impl SamplerDesc {
             border_color: [0.0; 4],
             min_lod: 0.0,
             max_lod: f32::MAX,
+            unnormalized: false,
         }
     }
 }
@@ -309,9 +360,74 @@ pub struct Sampler {
     state: Retained<ProtocolObject<dyn MTLSamplerState>>,
     id: u64,
     lod_bias: f32,
+    /// What shaders do in place of a min/max filter Metal lacks ([`crate::dxil_filter::word`]).
+    word: Option<u32>,
+}
+
+/// Whether the GPU's samplers have min/max filters.
+static NATIVE_MIN_MAX: AtomicBool = AtomicBool::new(false);
+/// Whether a sampler heap has held a min/max sampler the shaders must work out themselves.
+static MIN_MAX_IN_HEAPS: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn native_min_max() -> bool {
+    NATIVE_MIN_MAX.load(Ordering::Relaxed)
+}
+
+/// Whether shaders made now have to expect min/max samplers in heaps. That's from the first one
+/// the game makes on; and, as root signatures and pipelines may come before it, from the start
+/// for a program that made one in an earlier run (a file by its name, beside the shader cache),
+/// or with `DOORS_D3D12_MIN_MAX_HEAPS=1`.
+pub fn min_max_in_heaps() -> bool {
+    MIN_MAX_IN_HEAPS.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn expect_min_max_in_heaps() {
+    MIN_MAX_IN_HEAPS.store(true, Ordering::Relaxed);
+}
+
+fn min_max_marker() -> Option<std::path::PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let exe = |a: &String| a.to_lowercase().ends_with(".exe");
+    let program = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).find(exe).or_else(|| std::env::args_os().next()?.into_string().ok())?;
+    let mut h = std::hash::DefaultHasher::new();
+    program.to_lowercase().hash(&mut h);
+    Some(crate::shader_cache::dir()?.join(format!("min-max-{:016x}", h.finish())))
+}
+
+/// At a device's creation: whether its samplers have min/max filters.
+pub(crate) fn learn_min_max(native: bool) {
+    NATIVE_MIN_MAX.store(native, Ordering::Relaxed);
+    let forced = std::env::var_os("DOORS_D3D12_MIN_MAX_HEAPS").is_some_and(|v| v == "1");
+    if forced || min_max_marker().is_some_and(|f| f.exists()) {
+        MIN_MAX_IN_HEAPS.store(true, Ordering::Relaxed);
+    }
+}
+
+fn min_max_sampler_in_a_heap() {
+    if MIN_MAX_IN_HEAPS.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    if crate::shader::sampler_tables_made() {
+        unsupported!("a min/max sampler after root signatures with sampler tables: shaders of theirs average, until the next launch");
+    }
+    if let Some(f) = min_max_marker() {
+        let _ = f.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(f, b"");
+    }
 }
 
 impl Sampler {
+    /// Its descriptor's metadata, where shaders read the LOD bias. `dxil_filter`'s words are
+    /// told from biases by being denormal, so no bias may be.
+    fn metadata(&self) -> u64 {
+        u64::from(match self.word {
+            Some(w) => w,
+            None if self.lod_bias.is_normal() => self.lod_bias.to_bits(),
+            None => 0,
+        })
+    }
+
     pub fn resource_id(&self) -> u64 {
         self.id
     }
@@ -331,7 +447,54 @@ impl Device {
         let texture = self.mtl().newTextureWithDescriptor(&metal).ok_or(Error::Create("texture"))?;
         let resident = Some(self.make_resident(crate::metal4::Allocation::Texture(texture.clone())));
         let id = resource_id(texture.gpuResourceID());
-        Ok(Texture { texture, id, planes: (0, 1), resident })
+        Ok(Texture { texture, id, planes: (0, 1), d24: is_d24(desc.format), resident })
+    }
+
+    /// `CreateReservedResource` for a texture: no memory until its tiles are mapped
+    /// ([`crate::metal4::Queue::update_tile_mappings`]).
+    pub fn reserved_texture(&self, desc: &TextureDesc) -> Result<Texture> {
+        if !self.supports_tiled_resources() || desc.dimension == Dimension::Texture3D {
+            return Err(Error::Create("reserved texture of this kind"));
+        }
+        let metal = desc.metal(Storage::Private)?;
+        metal.setPlacementSparsePageSize(objc2_metal::MTLSparsePageSize::Size64);
+        // A tile's memory must read the same wherever it's mapped, in this texture or another.
+        // Lossless compression keeps metadata per texture, outside the tile.
+        metal.setAllowGPUOptimizedContents(false);
+        let texture = self.mtl().newTextureWithDescriptor(&metal).ok_or(Error::Create("reserved texture"))?;
+        let resident = Some(self.make_resident(crate::metal4::Allocation::Texture(texture.clone())));
+        let id = resource_id(texture.gpuResourceID());
+        Ok(Texture { texture, id, planes: (0, 1), d24: is_d24(desc.format), resident })
+    }
+
+    /// `CreateReservedResource` for a buffer.
+    pub fn reserved_buffer(&self, len: usize) -> Result<Buffer> {
+        if !self.supports_tiled_resources() {
+            return Err(Error::Create("reserved buffer"));
+        }
+        let len = len.next_multiple_of(crate::tiled::TILE_BYTES as usize);
+        let options = MTLResourceOptions::StorageModePrivate | MTLResourceOptions::HazardTrackingModeUntracked;
+        // SAFETY: a whole number of pages; Metal returns nil for a length it can't do.
+        let buffer = unsafe { self.mtl().newBufferWithLength_options_placementSparsePageSize(len, options, objc2_metal::MTLSparsePageSize::Size64) }
+            .ok_or(Error::Create("reserved buffer"))?;
+        let resident = Some(self.make_resident(crate::metal4::Allocation::Buffer(buffer.clone())));
+        Ok(Buffer { buffer, len, cpu_visible: false, resident })
+    }
+
+    /// A buffer over `len` bytes of the process's own memory at `address`, both whole pages
+    /// (`OpenExistingHeapFromAddress`). The memory must outlive it.
+    ///
+    /// # Safety
+    /// `address..address + len` must be mapped, readable and writable, for the buffer's life.
+    pub unsafe fn buffer_over_memory(&self, address: usize, len: usize) -> Result<Buffer> {
+        let page = 16384;
+        let bytes = std::ptr::NonNull::new(address as *mut std::ffi::c_void).filter(|_| address.is_multiple_of(page)).ok_or(Error::Create("buffer over this memory"))?;
+        let options = MTLResourceOptions::StorageModeShared | MTLResourceOptions::HazardTrackingModeUntracked;
+        // SAFETY: the caller's promise; nothing to free.
+        let buffer = unsafe { self.mtl().newBufferWithBytesNoCopy_length_options_deallocator(bytes, len.next_multiple_of(page), options, None) }
+            .ok_or(Error::Create("buffer over existing memory"))?;
+        let resident = Some(self.make_resident(crate::metal4::Allocation::Buffer(buffer.clone())));
+        Ok(Buffer { buffer, len, cpu_visible: true, resident })
     }
 
     /// A texture-buffer view of `elements` elements of `dxgi_format` starting `offset` bytes into
@@ -365,7 +528,7 @@ impl Device {
             &*buffer.buffer,&desc, start as usize, (width as u64 * elem).next_multiple_of(align) as usize)
             .ok_or(Error::Create("typed buffer view"))?;
         let id = resource_id(texture.gpuResourceID());
-        Ok((Texture { texture, id, planes: (0, 1), resident: buffer.resident.clone() }, skip as u32))
+        Ok((Texture { texture, id, planes: (0, 1), d24: false, resident: buffer.resident.clone() }, skip as u32))
     }
 
     /// `GetResourceAllocationInfo`: (size, alignment) of `desc` placed in a heap.
@@ -390,6 +553,10 @@ impl Device {
         desc.setStorageMode(mode);
         desc.setHazardTrackingMode(MTLHazardTrackingMode::Untracked);
         desc.setSize(size);
+        // Tiled resources may map to it by the 64 KB tile.
+        if storage == Storage::Private && size.is_multiple_of(crate::tiled::TILE_BYTES as usize) && self.supports_tiled_resources() {
+            desc.setMaxCompatiblePlacementSparsePageSize(objc2_metal::MTLSparsePageSize::Size64);
+        }
         if storage == Storage::SharedWriteCombined {
             desc.setCpuCacheMode(objc2_metal::MTLCPUCacheMode::WriteCombined);
         }
@@ -422,25 +589,21 @@ impl Device {
                 MTLCompareFunction::Always
             }));
         }
-        // MINIMUM and MAXIMUM filters (reduction 2 and 3) take the smallest or largest texel the
-        // filter touches. An all-point filter touches one, so it needs nothing.
-        let reduction = match (desc.filter >> 7) & 3 {
-            2 => Some(MTLSamplerReductionMode::Minimum),
-            3 => Some(MTLSamplerReductionMode::Maximum),
-            _ => None,
-        };
-        if let Some(mode) = reduction.filter(|_| anisotropic || desc.filter & 0x15 != 0) {
-            if !self.supports_sampler_reduction() {
-                unsupported!("min/max sampler filter {:#x}: averaged instead, as Metal has min/max sampling only from GPU family Apple10 (M5)", desc.filter);
-            } else if anisotropic || (linear(4) && linear(2)) {
-                // Metal ignores the mode unless min, mag and mip are all linear. With a point mip
-                // filter that's exact at whole mip levels; between two, both count.
+        // MINIMUM and MAXIMUM filters take the smallest or largest texel the filter touches.
+        let word = crate::dxil_filter::word(desc.filter, desc.mip_lod_bias);
+        let word = word.filter(|_| {
+            // Metal ignores the mode unless min, mag and mip are all linear. With a point mip
+            // filter that's exact at whole mip levels; between two, both count.
+            let native = native_min_max() && (anisotropic || (linear(4) && linear(2)));
+            if native {
                 d.setMipFilter(MTLSamplerMipFilter::Linear);
-                d.setReductionMode(mode);
-            } else {
-                unsupported!("min/max sampler filter {:#x}: averaged instead, as Metal needs linear min and mag filters for it", desc.filter);
+                d.setReductionMode(match (desc.filter >> 7) & 3 {
+                    2 => MTLSamplerReductionMode::Minimum,
+                    _ => MTLSamplerReductionMode::Maximum,
+                });
             }
-        }
+            !native
+        });
         // Metal only has three border colors; D3D12's arbitrary ones snap to the closest.
         let [r, g, b, a] = desc.border_color;
         let representable = [[0.0; 4], [0.0, 0.0, 0.0, 1.0], [1.0; 4]].contains(&desc.border_color);
@@ -456,10 +619,19 @@ impl Device {
         });
         d.setLodMinClamp(desc.min_lod.max(0.0));
         d.setLodMaxClamp(desc.max_lod.max(desc.min_lod.max(0.0)));
+        if desc.unnormalized {
+            // Metal wants what D3D12 does: one level, one filter, no anisotropy, no wrapping.
+            d.setNormalizedCoordinates(false);
+            d.setMipFilter(MTLSamplerMipFilter::NotMipmapped);
+            d.setMagFilter(d.minFilter());
+            d.setMaxAnisotropy(1);
+            d.setLodMinClamp(0.0);
+            d.setLodMaxClamp(0.0);
+        }
         d.setSupportArgumentBuffers(true);
         let state = self.mtl().newSamplerStateWithDescriptor(&d).ok_or(Error::Create("sampler"))?;
         let id = resource_id(state.gpuResourceID());
-        Ok(Sampler { state, id, lod_bias: desc.mip_lod_bias })
+        Ok(Sampler { state, id, lod_bias: desc.mip_lod_bias, word })
     }
 }
 
@@ -498,11 +670,15 @@ impl Heap {
         let texture = unsafe { self.heap.newTextureWithDescriptor_offset(&metal, offset) }
             .ok_or(Error::Create("placed texture"))?;
         let id = resource_id(texture.gpuResourceID());
-        Ok(Texture { texture, id, planes: (0, 1), resident: Some(self.resident.clone()) })
+        Ok(Texture { texture, id, planes: (0, 1), d24: is_d24(desc.format), resident: Some(self.resident.clone()) })
     }
 
     pub fn size(&self) -> usize {
         self.heap.size()
+    }
+
+    pub(crate) fn metal(&self) -> &ProtocolObject<dyn MTLHeap> {
+        &self.heap
     }
 }
 
@@ -529,7 +705,7 @@ pub struct Descriptor {
 impl Descriptor {
     /// A buffer view (CBV, raw or structured SRV/UAV): its address and length.
     pub fn buffer(gpu_va: u64, len: u64) -> Self {
-        Self { gpu_va, texture_view_id: 0, metadata: len }
+        Self { gpu_va, texture_view_id: 0, metadata: len.min(u64::from(u32::MAX)) }
     }
 
     /// A texture view (SRV or UAV).
@@ -548,9 +724,31 @@ impl Descriptor {
         Self { gpu_va, texture_view_id: view.resource_id(), metadata }
     }
 
+    /// A structured buffer UAV with a counter (`AppendStructuredBuffer`, `IncrementCounter`):
+    /// the converter's shaders count through `counter`, a texture-buffer view of the 32-bit
+    /// counter starting `element_offset` elements early.
+    pub fn counted_buffer(gpu_va: u64, len: u64, counter: &Texture, element_offset: u32) -> Self {
+        let metadata = (len & 0xffff_ffff) | (u64::from(element_offset & 0xff) << 32);
+        Self { gpu_va, texture_view_id: counter.resource_id(), metadata }
+    }
+
+    /// Reads its buffer through a texture-buffer view ([`Descriptor::typed_buffer`]).
+    pub fn is_typed_buffer(&self) -> bool {
+        self.metadata >> 63 == 1
+    }
+
+    /// The texture-buffer view a buffer descriptor names: a typed buffer's, or a counter's.
+    /// Texture descriptors have no GPU address, buffer ones do.
+    pub fn buffer_view(&self) -> Option<u64> {
+        (self.gpu_va != 0 && self.texture_view_id != 0).then_some(self.texture_view_id)
+    }
+
     /// A sampler. The sampler must outlive every copy of the descriptor.
     pub fn sampler(sampler: &Sampler) -> Self {
-        Self { gpu_va: sampler.resource_id(), texture_view_id: 0, metadata: u64::from(sampler.lod_bias.to_bits()) }
+        if sampler.word.is_some() {
+            min_max_sampler_in_a_heap();
+        }
+        Self { gpu_va: sampler.resource_id(), texture_view_id: 0, metadata: sampler.metadata() }
     }
 }
 
@@ -641,9 +839,16 @@ impl DescriptorHeap {
 
     /// A sampler (`CreateSampler` into this heap). The heap keeps it alive.
     pub fn set_sampler(&self, index: usize, sampler: &Sampler) {
+        if sampler.word.is_some() {
+            min_max_sampler_in_a_heap();
+        }
+        self.set_static_sampler(index, sampler);
+    }
+
+    /// The same for a root signature's static samplers, whose shaders know them.
+    pub(crate) fn set_static_sampler(&self, index: usize, sampler: &Sampler) {
         assert_eq!(self.kind, DescriptorKind::Sampler, "sampler in a view heap");
-        let metadata = u64::from(sampler.lod_bias.to_bits());
-        self.put(index, Descriptor { gpu_va: sampler.resource_id(), texture_view_id: 0, metadata });
+        self.put(index, Descriptor { gpu_va: sampler.resource_id(), texture_view_id: 0, metadata: sampler.metadata() });
         self.samplers.lock().unwrap_or_else(|e| e.into_inner())[index] = Some(sampler.state.clone());
     }
 
@@ -1007,7 +1212,7 @@ impl Device {
         };
         let resident = Some(self.make_resident(crate::metal4::Allocation::Texture(texture.clone())));
         let id = resource_id(texture.gpuResourceID());
-        let t = Texture { texture, id, planes: (0, 1), resident };
+        let t = Texture { texture, id, planes: (0, 1), d24: false, resident };
         cache.push(((ty.0, kind), t.clone()));
         Some(t)
     }
@@ -1168,6 +1373,21 @@ mod null_tests {
         });
     }
 
+    /// Metal lets a texture be viewed with and without sRGB conversion though it wasn't told it
+    /// would be (the validation layer aborts if not), and compresses it.
+    #[test]
+    fn srgb_views_need_no_flag() {
+        use objc2_metal::MTLAllocation as _;
+        let Ok(dev) = Device::new() else { return };
+        for (typed, twin, typeless) in [(28, MTLPixelFormat::RGBA8Unorm_sRGB, 27), (91, MTLPixelFormat::BGRA8Unorm, 90)] {
+            let desc = |format, more| TextureDesc { flags: flags::ALLOW_RENDER_TARGET | more, ..TextureDesc::tex2d(format, 1024, 1024) };
+            let texture = dev.texture(&desc(typed, 0), Storage::Private).unwrap();
+            assert!(texture.view(twin, MTLTextureType::Type2D, 0..1, 0..1).is_ok());
+            let other = dev.texture(&desc(typeless, flags::CASTABLE), Storage::Private).unwrap();
+            assert!(texture.metal().allocatedSize() > other.metal().allocatedSize(), "compression's own data");
+        }
+    }
+
     /// Freed resources leave the residency set (which would otherwise keep them alive), once
     /// nothing uses them: a view keeps its texture's place, a placed buffer its heap's.
     #[test]
@@ -1206,6 +1426,6 @@ pub(crate) fn depth_format_for(dxgi: u32) -> Option<MTLPixelFormat> {
     })
 }
 
-fn is_depth(f: MTLPixelFormat) -> bool {
+pub(crate) fn is_depth(f: MTLPixelFormat) -> bool {
     matches!(f, MTLPixelFormat::Depth16Unorm | MTLPixelFormat::Depth32Float | MTLPixelFormat::Depth32Float_Stencil8)
 }

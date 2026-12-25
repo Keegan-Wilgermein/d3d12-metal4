@@ -18,27 +18,27 @@ const SHADER_MODEL: u32 = 0x66;
 /// D3D_FEATURE_LEVEL_12_1.
 const FEATURE_LEVEL: u32 = 0xc100;
 
+/// What depends on the GPU and the macOS it runs on.
+#[derive(Debug, Clone, Copy)]
+pub struct Gpu {
+    pub depth_bounds: bool,
+    pub sample_positions: bool,
+    pub tiled: bool,
+    pub rays: bool,
+    pub ordered_views: bool,
+}
+
 /// The option structs answered with zeros (every capability absent), with their sizes.
 const ZEROED: &[(u32, usize)] = &[
-    (10, 4),  // PROTECTED_RESOURCE_SESSION_SUPPORT
-    (18, 8),  // D3D12_OPTIONS2
-    (19, 4),  // SHADER_CACHE
-    (21, 20), // D3D12_OPTIONS3
-    (22, 4),  // EXISTING_HEAPS
-    (23, 12), // D3D12_OPTIONS4
+    (10, 8),  // PROTECTED_RESOURCE_SESSION_SUPPORT
     (25, 8),  // CROSS_NODE
-    (27, 12), // D3D12_OPTIONS5 (no ray tracing, no render passes tier)
     (30, 20), // D3D12_OPTIONS6
-    (32, 8),  // D3D12_OPTIONS7 (no mesh shaders, no sampler feedback)
     (36, 4),  // D3D12_OPTIONS8
     (39, 8),  // D3D12_OPTIONS10
-    (41, 12), // D3D12_OPTIONS12 (no enhanced barriers)
-    (42, 16), // D3D12_OPTIONS13
-    (43, 12), // D3D12_OPTIONS14
-    (44, 8),  // D3D12_OPTIONS15
-    (45, 8),  // D3D12_OPTIONS16
-    (46, 12), // D3D12_OPTIONS17
     (47, 4),  // D3D12_OPTIONS18
+    (49, 8),  // D3D12_OPTIONS20
+    (53, 16), // D3D12_OPTIONS21 (no work graphs, ExecuteIndirect tier 1.0)
+    (54, 4),  // TIGHT_ALIGNMENT
 ];
 
 fn put_u32(data: *mut u8, at: usize, v: u32) {
@@ -52,7 +52,7 @@ fn get_u32(data: *const u8, at: usize) -> u32 {
 }
 
 /// `CheckFeatureSupport(feature, data, size)` with the device's sample-count support.
-pub fn check(feature: u32, data: u64, size: usize, samples: impl Fn(u32) -> bool) -> u64 {
+pub fn check(feature: u32, data: u64, size: usize, gpu: Gpu, samples: impl Fn(u32) -> bool) -> u64 {
     let p = data as *mut u8;
     if p.is_null() {
         return hr::E_INVALIDARG;
@@ -62,15 +62,64 @@ pub fn check(feature: u32, data: u64, size: usize, samples: impl Fn(u32) -> bool
         // SAFETY: `size` bytes are writable; `n <= size`.
         unsafe { std::ptr::write_bytes(p, 0, n) };
     };
+    // Writes BOOLs and enums from the start of the struct, `n` bytes long.
+    let answer = |n: usize, values: &[u32]| {
+        if !need(n) {
+            return false;
+        }
+        zero(n);
+        for (i, v) in values.iter().enumerate() {
+            put_u32(p, 4 * i, *v);
+        }
+        true
+    };
     match feature {
+        // D3D12_OPTIONS2: depth bounds, sample positions tier (1: one pattern for all pixels)
+        18 if answer(8, &[u32::from(gpu.depth_bounds), u32::from(gpu.sample_positions)]) => {}
+        // SHADER_CACHE: SINGLE_PSO, LIBRARY, AUTOMATIC_INPROC_CACHE, AUTOMATIC_DISK_CACHE,
+        // SHADER_SESSION_DELETE
+        19 if answer(4, &[0x1 | 0x2 | 0x4 | 0x8 | 0x40]) => {}
+        // D3D12_OPTIONS3: copy queue timestamps, not reported; casting fully typed formats;
+        // WriteBufferImmediate in direct, compute and copy lists; view instancing: tier 1, a draw
+        // for each view; barycentrics
+        21 if answer(20, &[0, 1, 0x1 | 0x4 | 0x8, 1, 1]) => {}
+        // EXISTING_HEAPS
+        22 if answer(4, &[1]) => {}
+        // D3D12_OPTIONS4: no 64 KB aligned MSAA, no sharing, native 16-bit shader types
+        23 if answer(12, &[0, 0, 1]) => {}
+        // D3D12_OPTIONS5: SRV-only tiled 3D no, render passes tier 2, ray tracing tier 1.1
+        27 if answer(12, &[0, 2, if gpu.rays { 11 } else { 0 }]) => {}
+        // D3D12_OPTIONS7: mesh shaders tier 1, no sampler feedback
+        32 if answer(8, &[10, 0]) => {}
+        // D3D12_OPTIONS12: MSPrimitivesPipelineStatisticIncludesCulledPrimitives unknown,
+        // enhanced barriers, relaxed format casting
+        41 if answer(12, &[0, 1, 1]) => {}
+        // D3D12_OPTIONS13: copies at any pitch no (Metal wants whole texels), vertex elements at
+        // any alignment no, flipped viewports: Y yes, Z no; copies between 1D, 2D and 3D; alpha
+        // blend factor
+        42 if answer(24, &[0, 0, 1, 0, 1, 1]) => {}
+        // D3D12_OPTIONS14: independent front and back stencil reference and masks
+        43 if answer(12, &[0, 0, 1]) => {}
+        // D3D12_OPTIONS15: triangle fans no, dynamic strip cut value yes
+        44 if answer(8, &[0, 1]) => {}
+        // D3D12_OPTIONS16: dynamic depth bias, GPU upload heaps (all memory is both)
+        45 if answer(8, &[1, 1]) => {}
+        // D3D12_OPTIONS17: samplers of unnormalized coordinates, no manual write tracking
+        46 if answer(8, &[1, 0]) => {}
+        46 | 18 | 19 | 21 | 22 | 23 | 27 | 32 | 41 | 42 | 43 | 44 | 45 => return hr::E_INVALIDARG,
         0 => {
             // D3D12_OPTIONS
             if !need(60) {
                 return hr::E_INVALIDARG;
             }
             zero(60);
+            put_u32(p, 4, 1); // OutputMergerLogicOp
+            put_u32(p, 32, 1); // ConservativeRasterizationTier
+            put_u32(p, 12, if gpu.tiled { 2 } else { 0 }); // TiledResourcesTier
             put_u32(p, 16, BINDING_TIER);
+            put_u32(p, 20, 1); // PSSpecifiedStencilRefSupported
             put_u32(p, 24, 1); // TypedUAVLoadAdditionalFormats
+            put_u32(p, 28, u32::from(gpu.ordered_views)); // ROVsSupported
             put_u32(p, 36, 40); // MaxGPUVirtualAddressBitsPerResource
             // VPAndRTArrayIndexFromAnyShaderFeedingRasterizer: Metal's vertex shaders can pick the
             // layer and viewport, so engines needn't fall back to geometry shaders for it.
@@ -109,25 +158,33 @@ pub fn check(feature: u32, data: u64, size: usize, samples: impl Fn(u32) -> bool
             put_u32(p, 16, best);
         }
         3 => {
-            // FORMAT_SUPPORT: broad support for every format Metal has.
+            // FORMAT_SUPPORT: what each format can be used for.
             if !need(12) {
                 return hr::E_INVALIDARG;
             }
             let fmt = get_u32(p, 0);
-            if format::translate(fmt).is_none() {
-                put_u32(p, 4, 0);
-                put_u32(p, 8, 0);
+            let (mut one, mut two) = format::support(fmt).unwrap_or_default();
+            if doors_d3d12::graphics::vertex_format(fmt).is_some() {
+                one |= format::support::BUFFER | format::support::IA_VERTEX_BUFFER;
+            }
+            if doors_d3d12::logic::limits(fmt).is_some() {
+                two |= format::support::OUTPUT_MERGER_LOGIC_OP;
+            }
+            put_u32(p, 4, one);
+            put_u32(p, 8, two);
+            if one == 0 {
                 return hr::E_FAIL;
             }
-            put_u32(p, 4, 0x7fff_ffff);
-            put_u32(p, 8, 0x0000_7fff);
         }
         4 => {
             // MULTISAMPLE_QUALITY_LEVELS
             if !need(16) {
                 return hr::E_INVALIDARG;
             }
-            put_u32(p, 12, u32::from(samples(get_u32(p, 4))));
+            // UNKNOWN asks about the sample count alone (a pass with no targets).
+            let (fmt, count) = (get_u32(p, 0), get_u32(p, 4));
+            let msaa = fmt == 0 || format::support(fmt).is_some_and(|(s, _)| s & format::support::MULTISAMPLE_RENDERTARGET != 0);
+            put_u32(p, 12, u32::from((count == 1 || msaa) && samples(count)));
         }
         5 => {
             // FORMAT_INFO: depth-stencil formats have two planes.
@@ -168,12 +225,12 @@ pub fn check(feature: u32, data: u64, size: usize, samples: impl Fn(u32) -> bool
             put_u32(p, 20, 1);
         }
         12 => {
-            // ROOT_SIGNATURE: up to 1.1.
+            // ROOT_SIGNATURE: up to 1.2.
             if !need(4) {
                 return hr::E_INVALIDARG;
             }
             let want = get_u32(p, 0);
-            put_u32(p, 0, want.min(2));
+            put_u32(p, 0, want.min(3));
         }
         37 => {
             // D3D12_OPTIONS9: 64-bit atomics on typed resources (Apple GPUs from M2 have them in

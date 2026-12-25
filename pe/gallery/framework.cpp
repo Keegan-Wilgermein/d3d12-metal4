@@ -521,3 +521,40 @@ std::vector<uint8_t> read_buffer(ID3D12Resource *buf, D3D12_RESOURCE_STATES stat
     rb->Release();
     return out;
 }
+
+void Checks::check(bool ok, const std::string &what, const std::string &got) { results.push_back({ok || got.empty() ? what : what + " (got " + got + ")", ok}); }
+
+void Checks::equal(uint64_t got, uint64_t want, const std::string &what)
+{
+    char b[64];
+    snprintf(b, sizeof b, "%llu, want %llu", (unsigned long long)got, (unsigned long long)want);
+    check(got == want, what, b);
+}
+
+std::string Checks::init()
+{
+    results.clear();
+    std::string r = run();
+    return r.empty() && results.empty() ? "nothing was checked" : r;
+}
+
+void Checks::render(ID3D12GraphicsCommandList *l, const Target &t, float)
+{
+    UINT n = (UINT)results.size(), cols = 1;
+    while (cols * cols < n) cols++;
+    UINT rows = (n + cols - 1) / cols;
+    for (UINT i = 0; i < n; i++) {
+        LONG x = i % cols, y = i / cols, w = t.w / cols, h = t.h / rows, m = 2;
+        D3D12_RECT r = {x * w + m, y * h + m, (x + 1) * w - m, (y + 1) * h - m};
+        const float ok[4] = {0.1f, 0.6f, 0.25f, 1}, bad[4] = {0.8f, 0.1f, 0.1f, 1};
+        l->ClearRenderTargetView(t.rtv, results[i].ok ? ok : bad, 1, &r);
+    }
+}
+
+std::string Checks::verify()
+{
+    std::string out;
+    for (auto &r : results)
+        if (!r.ok) out += (out.empty() ? "" : "; ") + r.what;
+    return out;
+}

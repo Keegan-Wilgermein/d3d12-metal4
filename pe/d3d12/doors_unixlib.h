@@ -14,7 +14,7 @@ enum doors_unix_func
 {
     DOORS_PROBE = 0,
     DOORS_NOP = 1,     /* does nothing: measures the crossing */
-    DOORS_INIT = 2,    /* args: vtable array, count */
+    DOORS_INIT = 2,    /* args: vtable array, count, Wine's own dispatcher or 0, where to store it if it is */
     DOORS_CREATE_DEVICE = 3,
     DOORS_SERIALIZE_ROOT_SIGNATURE = 4,
     DOORS_CREATE_ROOT_SIGNATURE_DESERIALIZER = 5,

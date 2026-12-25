@@ -8,7 +8,7 @@
 #define DOORS_ARG(i, v) do { _Static_assert(sizeof(v) <= 8, "argument wider than a slot"); \
     memcpy(&c.args[i], &(v), sizeof(v)); } while (0)
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_QueryInterface(ID3D12Device10 *This, REFIID riid, void **ppvObject)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_QueryInterface(ID3D12Device10 *This, REFIID riid, void **ppvObject)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -20,7 +20,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_QueryInterface(ID3D12Devic
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12Device10_AddRef(ID3D12Device10 *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12Device14_AddRef(ID3D12Device10 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -30,7 +30,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12Device10_AddRef(ID3D12Device10 *This)
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12Device10_Release(ID3D12Device10 *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12Device14_Release(ID3D12Device10 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -40,7 +40,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12Device10_Release(ID3D12Device10 *This
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_GetPrivateData(ID3D12Device10 *This, REFGUID guid, UINT *data_size, void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_GetPrivateData(ID3D12Device10 *This, REFGUID guid, UINT *data_size, void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -53,7 +53,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_GetPrivateData(ID3D12Devic
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetPrivateData(ID3D12Device10 *This, REFGUID guid, UINT data_size, const void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetPrivateData(ID3D12Device10 *This, REFGUID guid, UINT data_size, const void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -66,7 +66,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetPrivateData(ID3D12Devic
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetPrivateDataInterface(ID3D12Device10 *This, REFGUID guid, const IUnknown *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetPrivateDataInterface(ID3D12Device10 *This, REFGUID guid, const IUnknown *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -78,7 +78,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetPrivateDataInterface(ID
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetName(ID3D12Device10 *This, const WCHAR *name)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetName(ID3D12Device10 *This, const WCHAR *name)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -89,7 +89,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetName(ID3D12Device10 *Th
     return r;
 }
 
-static UINT STDMETHODCALLTYPE doors_ID3D12Device10_GetNodeCount(ID3D12Device10 *This)
+static UINT STDMETHODCALLTYPE doors_ID3D12Device14_GetNodeCount(ID3D12Device10 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -99,7 +99,7 @@ static UINT STDMETHODCALLTYPE doors_ID3D12Device10_GetNodeCount(ID3D12Device10 *
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandQueue(ID3D12Device10 *This, const D3D12_COMMAND_QUEUE_DESC *desc, REFIID riid, void **command_queue)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandQueue(ID3D12Device10 *This, const D3D12_COMMAND_QUEUE_DESC *desc, REFIID riid, void **command_queue)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -112,7 +112,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandQueue(ID3D12D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandAllocator(ID3D12Device10 *This, D3D12_COMMAND_LIST_TYPE type, REFIID riid, void **command_allocator)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandAllocator(ID3D12Device10 *This, D3D12_COMMAND_LIST_TYPE type, REFIID riid, void **command_allocator)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -125,7 +125,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandAllocator(ID3
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateGraphicsPipelineState(ID3D12Device10 *This, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc, REFIID riid, void **pipeline_state)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateGraphicsPipelineState(ID3D12Device10 *This, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc, REFIID riid, void **pipeline_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -138,7 +138,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateGraphicsPipelineStat
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateComputePipelineState(ID3D12Device10 *This, const D3D12_COMPUTE_PIPELINE_STATE_DESC *desc, REFIID riid, void **pipeline_state)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateComputePipelineState(ID3D12Device10 *This, const D3D12_COMPUTE_PIPELINE_STATE_DESC *desc, REFIID riid, void **pipeline_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -151,7 +151,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateComputePipelineState
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandList(ID3D12Device10 *This, UINT node_mask, D3D12_COMMAND_LIST_TYPE type, ID3D12CommandAllocator *command_allocator, ID3D12PipelineState *initial_pipeline_state, REFIID riid, void **command_list)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandList(ID3D12Device10 *This, UINT node_mask, D3D12_COMMAND_LIST_TYPE type, ID3D12CommandAllocator *command_allocator, ID3D12PipelineState *initial_pipeline_state, REFIID riid, void **command_list)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -167,7 +167,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandList(ID3D12De
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CheckFeatureSupport(ID3D12Device10 *This, D3D12_FEATURE feature, void *feature_data, UINT feature_data_size)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CheckFeatureSupport(ID3D12Device10 *This, D3D12_FEATURE feature, void *feature_data, UINT feature_data_size)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -180,7 +180,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CheckFeatureSupport(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateDescriptorHeap(ID3D12Device10 *This, const D3D12_DESCRIPTOR_HEAP_DESC *desc, REFIID riid, void **descriptor_heap)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateDescriptorHeap(ID3D12Device10 *This, const D3D12_DESCRIPTOR_HEAP_DESC *desc, REFIID riid, void **descriptor_heap)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -193,7 +193,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateDescriptorHeap(ID3D1
     return r;
 }
 
-static UINT STDMETHODCALLTYPE doors_ID3D12Device10_GetDescriptorHandleIncrementSize(ID3D12Device10 *This, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
+static UINT STDMETHODCALLTYPE doors_ID3D12Device14_GetDescriptorHandleIncrementSize(ID3D12Device10 *This, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -204,7 +204,7 @@ static UINT STDMETHODCALLTYPE doors_ID3D12Device10_GetDescriptorHandleIncrementS
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateRootSignature(ID3D12Device10 *This, UINT node_mask, const void *bytecode, SIZE_T bytecode_length, REFIID riid, void **root_signature)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateRootSignature(ID3D12Device10 *This, UINT node_mask, const void *bytecode, SIZE_T bytecode_length, REFIID riid, void **root_signature)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -219,7 +219,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateRootSignature(ID3D12
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateConstantBufferView(ID3D12Device10 *This, const D3D12_CONSTANT_BUFFER_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateConstantBufferView(ID3D12Device10 *This, const D3D12_CONSTANT_BUFFER_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -228,7 +228,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateConstantBufferView(ID3D
     doors_unix_call(29, &c); /* ID3D12Device::CreateConstantBufferView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateShaderResourceView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_SHADER_RESOURCE_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateShaderResourceView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_SHADER_RESOURCE_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -238,7 +238,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateShaderResourceView(ID3D
     doors_unix_call(30, &c); /* ID3D12Device::CreateShaderResourceView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateUnorderedAccessView(ID3D12Device10 *This, ID3D12Resource *resource, ID3D12Resource *counter_resource, const D3D12_UNORDERED_ACCESS_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateUnorderedAccessView(ID3D12Device10 *This, ID3D12Resource *resource, ID3D12Resource *counter_resource, const D3D12_UNORDERED_ACCESS_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -249,7 +249,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateUnorderedAccessView(ID3
     doors_unix_call(31, &c); /* ID3D12Device::CreateUnorderedAccessView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateRenderTargetView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_RENDER_TARGET_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateRenderTargetView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_RENDER_TARGET_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -259,7 +259,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateRenderTargetView(ID3D12
     doors_unix_call(32, &c); /* ID3D12Device::CreateRenderTargetView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateDepthStencilView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_DEPTH_STENCIL_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateDepthStencilView(ID3D12Device10 *This, ID3D12Resource *resource, const D3D12_DEPTH_STENCIL_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -269,7 +269,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateDepthStencilView(ID3D12
     doors_unix_call(33, &c); /* ID3D12Device::CreateDepthStencilView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateSampler(ID3D12Device10 *This, const D3D12_SAMPLER_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateSampler(ID3D12Device10 *This, const D3D12_SAMPLER_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -278,7 +278,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateSampler(ID3D12Device10 
     doors_unix_call(34, &c); /* ID3D12Device::CreateSampler */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CopyDescriptors(ID3D12Device10 *This, UINT dst_descriptor_range_count, const D3D12_CPU_DESCRIPTOR_HANDLE *dst_descriptor_range_offsets, const UINT *dst_descriptor_range_sizes, UINT src_descriptor_range_count, const D3D12_CPU_DESCRIPTOR_HANDLE *src_descriptor_range_offsets, const UINT *src_descriptor_range_sizes, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CopyDescriptors(ID3D12Device10 *This, UINT dst_descriptor_range_count, const D3D12_CPU_DESCRIPTOR_HANDLE *dst_descriptor_range_offsets, const UINT *dst_descriptor_range_sizes, UINT src_descriptor_range_count, const D3D12_CPU_DESCRIPTOR_HANDLE *src_descriptor_range_offsets, const UINT *src_descriptor_range_sizes, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -292,7 +292,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CopyDescriptors(ID3D12Device1
     doors_unix_call(35, &c); /* ID3D12Device::CopyDescriptors */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CopyDescriptorsSimple(ID3D12Device10 *This, UINT descriptor_count, const D3D12_CPU_DESCRIPTOR_HANDLE dst_descriptor_range_offset, const D3D12_CPU_DESCRIPTOR_HANDLE src_descriptor_range_offset, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CopyDescriptorsSimple(ID3D12Device10 *This, UINT descriptor_count, const D3D12_CPU_DESCRIPTOR_HANDLE dst_descriptor_range_offset, const D3D12_CPU_DESCRIPTOR_HANDLE src_descriptor_range_offset, D3D12_DESCRIPTOR_HEAP_TYPE descriptor_heap_type)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -303,7 +303,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CopyDescriptorsSimple(ID3D12D
     doors_unix_call(36, &c); /* ID3D12Device::CopyDescriptorsSimple */
 }
 
-static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_GetResourceAllocationInfo(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT reource_desc_count, const D3D12_RESOURCE_DESC *resource_descs)
+static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device14_GetResourceAllocationInfo(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT reource_desc_count, const D3D12_RESOURCE_DESC *resource_descs)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -317,7 +317,7 @@ static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_G
     return r;
 }
 
-static D3D12_HEAP_PROPERTIES * STDMETHODCALLTYPE doors_ID3D12Device10_GetCustomHeapProperties(ID3D12Device10 *This, D3D12_HEAP_PROPERTIES *__ret, UINT node_mask, D3D12_HEAP_TYPE heap_type)
+static D3D12_HEAP_PROPERTIES * STDMETHODCALLTYPE doors_ID3D12Device14_GetCustomHeapProperties(ID3D12Device10 *This, D3D12_HEAP_PROPERTIES *__ret, UINT node_mask, D3D12_HEAP_TYPE heap_type)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -330,7 +330,7 @@ static D3D12_HEAP_PROPERTIES * STDMETHODCALLTYPE doors_ID3D12Device10_GetCustomH
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommittedResource(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -347,7 +347,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource(ID
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateHeap(ID3D12Device10 *This, const D3D12_HEAP_DESC *desc, REFIID riid, void **heap)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateHeap(ID3D12Device10 *This, const D3D12_HEAP_DESC *desc, REFIID riid, void **heap)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -360,7 +360,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateHeap(ID3D12Device10 
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreatePlacedResource(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -377,7 +377,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource(ID3D1
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateReservedResource(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -392,48 +392,13 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource(ID3
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateSharedHandle(ID3D12Device10 *This, ID3D12DeviceChild *object, const SECURITY_ATTRIBUTES *attributes, DWORD access, const WCHAR *name, HANDLE *handle)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, object);
-    DOORS_ARG(2, attributes);
-    DOORS_ARG(3, access);
-    DOORS_ARG(4, name);
-    DOORS_ARG(5, handle);
-    doors_unix_call(43, &c); /* ID3D12Device::CreateSharedHandle */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_CreateSharedHandle(ID3D12Device10 *This, ID3D12DeviceChild *object, const SECURITY_ATTRIBUTES *attributes, DWORD access, const WCHAR *name, HANDLE *handle);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_OpenSharedHandle(ID3D12Device10 *This, HANDLE handle, REFIID riid, void **object)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, handle);
-    DOORS_ARG(2, riid);
-    DOORS_ARG(3, object);
-    doors_unix_call(44, &c); /* ID3D12Device::OpenSharedHandle */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_OpenSharedHandle(ID3D12Device10 *This, HANDLE handle, REFIID riid, void **object);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_OpenSharedHandleByName(ID3D12Device10 *This, const WCHAR *name, DWORD access, HANDLE *handle)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, name);
-    DOORS_ARG(2, access);
-    DOORS_ARG(3, handle);
-    doors_unix_call(45, &c); /* ID3D12Device::OpenSharedHandleByName */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_OpenSharedHandleByName(ID3D12Device10 *This, const WCHAR *name, DWORD access, HANDLE *handle);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_MakeResident(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_MakeResident(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -445,7 +410,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_MakeResident(ID3D12Device1
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_Evict(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_Evict(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -457,7 +422,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_Evict(ID3D12Device10 *This
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateFence(ID3D12Device10 *This, UINT64 initial_value, D3D12_FENCE_FLAGS flags, REFIID riid, void **fence)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateFence(ID3D12Device10 *This, UINT64 initial_value, D3D12_FENCE_FLAGS flags, REFIID riid, void **fence)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -471,7 +436,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateFence(ID3D12Device10
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_GetDeviceRemovedReason(ID3D12Device10 *This)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_GetDeviceRemovedReason(ID3D12Device10 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -481,7 +446,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_GetDeviceRemovedReason(ID3
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_GetCopyableFootprints(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, UINT first_sub_resource, UINT sub_resource_count, UINT64 base_offset, D3D12_PLACED_SUBRESOURCE_FOOTPRINT *layouts, UINT *row_count, UINT64 *row_size, UINT64 *total_bytes)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_GetCopyableFootprints(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, UINT first_sub_resource, UINT sub_resource_count, UINT64 base_offset, D3D12_PLACED_SUBRESOURCE_FOOTPRINT *layouts, UINT *row_count, UINT64 *row_size, UINT64 *total_bytes)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -496,7 +461,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_GetCopyableFootprints(ID3D12D
     doors_unix_call(50, &c); /* ID3D12Device::GetCopyableFootprints */
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateQueryHeap(ID3D12Device10 *This, const D3D12_QUERY_HEAP_DESC *desc, REFIID riid, void **heap)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateQueryHeap(ID3D12Device10 *This, const D3D12_QUERY_HEAP_DESC *desc, REFIID riid, void **heap)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -509,7 +474,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateQueryHeap(ID3D12Devi
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetStablePowerState(ID3D12Device10 *This, WINBOOL enable)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetStablePowerState(ID3D12Device10 *This, WINBOOL enable)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -520,7 +485,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetStablePowerState(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandSignature(ID3D12Device10 *This, const D3D12_COMMAND_SIGNATURE_DESC *desc, ID3D12RootSignature *root_signature, REFIID riid, void **command_signature)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandSignature(ID3D12Device10 *This, const D3D12_COMMAND_SIGNATURE_DESC *desc, ID3D12RootSignature *root_signature, REFIID riid, void **command_signature)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -534,7 +499,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandSignature(ID3
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_GetResourceTiling(ID3D12Device10 *This, ID3D12Resource *resource, UINT *total_tile_count, D3D12_PACKED_MIP_INFO *packed_mip_info, D3D12_TILE_SHAPE *standard_tile_shape, UINT *sub_resource_tiling_count, UINT first_sub_resource_tiling, D3D12_SUBRESOURCE_TILING *sub_resource_tilings)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_GetResourceTiling(ID3D12Device10 *This, ID3D12Resource *resource, UINT *total_tile_count, D3D12_PACKED_MIP_INFO *packed_mip_info, D3D12_TILE_SHAPE *standard_tile_shape, UINT *sub_resource_tiling_count, UINT first_sub_resource_tiling, D3D12_SUBRESOURCE_TILING *sub_resource_tilings)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -548,7 +513,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_GetResourceTiling(ID3D12Devic
     doors_unix_call(54, &c); /* ID3D12Device::GetResourceTiling */
 }
 
-static LUID * STDMETHODCALLTYPE doors_ID3D12Device10_GetAdapterLuid(ID3D12Device10 *This, LUID *__ret)
+static LUID * STDMETHODCALLTYPE doors_ID3D12Device14_GetAdapterLuid(ID3D12Device10 *This, LUID *__ret)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -559,7 +524,7 @@ static LUID * STDMETHODCALLTYPE doors_ID3D12Device10_GetAdapterLuid(ID3D12Device
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePipelineLibrary(ID3D12Device10 *This, const void *blob, SIZE_T blob_size, REFIID iid, void **lib)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreatePipelineLibrary(ID3D12Device10 *This, const void *blob, SIZE_T blob_size, REFIID iid, void **lib)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -573,22 +538,9 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePipelineLibrary(ID3D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetEventOnMultipleFenceCompletion(ID3D12Device10 *This, ID3D12Fence *const *fences, const UINT64 *values, UINT fence_count, D3D12_MULTIPLE_FENCE_WAIT_FLAGS flags, HANDLE event)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, fences);
-    DOORS_ARG(2, values);
-    DOORS_ARG(3, fence_count);
-    DOORS_ARG(4, flags);
-    DOORS_ARG(5, event);
-    doors_unix_call(57, &c); /* ID3D12Device1::SetEventOnMultipleFenceCompletion */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_SetEventOnMultipleFenceCompletion(ID3D12Device10 *This, ID3D12Fence *const *fences, const UINT64 *values, UINT fence_count, D3D12_MULTIPLE_FENCE_WAIT_FLAGS flags, HANDLE event);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetResidencyPriority(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects, const D3D12_RESIDENCY_PRIORITY *priorities)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetResidencyPriority(ID3D12Device10 *This, UINT object_count, ID3D12Pageable *const *objects, const D3D12_RESIDENCY_PRIORITY *priorities)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -601,7 +553,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetResidencyPriority(ID3D1
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePipelineState(ID3D12Device10 *This, const D3D12_PIPELINE_STATE_STREAM_DESC *desc, REFIID riid, void **pipeline_state)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreatePipelineState(ID3D12Device10 *This, const D3D12_PIPELINE_STATE_STREAM_DESC *desc, REFIID riid, void **pipeline_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -614,33 +566,11 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePipelineState(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_OpenExistingHeapFromAddress(ID3D12Device10 *This, const void *address, REFIID riid, void **heap)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, address);
-    DOORS_ARG(2, riid);
-    DOORS_ARG(3, heap);
-    doors_unix_call(60, &c); /* ID3D12Device3::OpenExistingHeapFromAddress */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_OpenExistingHeapFromAddress(ID3D12Device10 *This, const void *address, REFIID riid, void **heap);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_OpenExistingHeapFromFileMapping(ID3D12Device10 *This, HANDLE file_mapping, REFIID riid, void **heap)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, file_mapping);
-    DOORS_ARG(2, riid);
-    DOORS_ARG(3, heap);
-    doors_unix_call(61, &c); /* ID3D12Device3::OpenExistingHeapFromFileMapping */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_OpenExistingHeapFromFileMapping(ID3D12Device10 *This, HANDLE file_mapping, REFIID riid, void **heap);
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnqueueMakeResident(ID3D12Device10 *This, D3D12_RESIDENCY_FLAGS flags, UINT num_objects, ID3D12Pageable *const *objects, ID3D12Fence *fence, UINT64 fence_value)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_EnqueueMakeResident(ID3D12Device10 *This, D3D12_RESIDENCY_FLAGS flags, UINT num_objects, ID3D12Pageable *const *objects, ID3D12Fence *fence, UINT64 fence_value)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -655,7 +585,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnqueueMakeResident(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandList1(ID3D12Device10 *This, UINT node_mask, D3D12_COMMAND_LIST_TYPE type, D3D12_COMMAND_LIST_FLAGS flags, REFIID riid, void **command_list)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandList1(ID3D12Device10 *This, UINT node_mask, D3D12_COMMAND_LIST_TYPE type, D3D12_COMMAND_LIST_FLAGS flags, REFIID riid, void **command_list)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -670,7 +600,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandList1(ID3D12D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateProtectedResourceSession(ID3D12Device10 *This, const D3D12_PROTECTED_RESOURCE_SESSION_DESC *desc, REFIID riid, void **session)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateProtectedResourceSession(ID3D12Device10 *This, const D3D12_PROTECTED_RESOURCE_SESSION_DESC *desc, REFIID riid, void **session)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -683,7 +613,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateProtectedResourceSes
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource1(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_resource_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid_resource, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommittedResource1(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_resource_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid_resource, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -701,7 +631,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource1(I
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateHeap1(ID3D12Device10 *This, const D3D12_HEAP_DESC *desc, ID3D12ProtectedResourceSession *protected_session, REFIID riid, void **heap)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateHeap1(ID3D12Device10 *This, const D3D12_HEAP_DESC *desc, ID3D12ProtectedResourceSession *protected_session, REFIID riid, void **heap)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -715,7 +645,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateHeap1(ID3D12Device10
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource1(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateReservedResource1(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -731,7 +661,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource1(ID
     return r;
 }
 
-static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_GetResourceAllocationInfo1(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT resource_descs_count, const D3D12_RESOURCE_DESC *resource_descs, D3D12_RESOURCE_ALLOCATION_INFO1 *resource_allocation_info1)
+static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device14_GetResourceAllocationInfo1(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT resource_descs_count, const D3D12_RESOURCE_DESC *resource_descs, D3D12_RESOURCE_ALLOCATION_INFO1 *resource_allocation_info1)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -746,7 +676,7 @@ static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_G
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateLifetimeTracker(ID3D12Device10 *This, ID3D12LifetimeOwner *owner, REFIID riid, void **tracker)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateLifetimeTracker(ID3D12Device10 *This, ID3D12LifetimeOwner *owner, REFIID riid, void **tracker)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -759,14 +689,14 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateLifetimeTracker(ID3D
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_RemoveDevice(ID3D12Device10 *This)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_RemoveDevice(ID3D12Device10 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     doors_unix_call(70, &c); /* ID3D12Device5::RemoveDevice */
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnumerateMetaCommands(ID3D12Device10 *This, UINT *meta_commands_count, D3D12_META_COMMAND_DESC *descs)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_EnumerateMetaCommands(ID3D12Device10 *This, UINT *meta_commands_count, D3D12_META_COMMAND_DESC *descs)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -778,7 +708,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnumerateMetaCommands(ID3D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnumerateMetaCommandParameters(ID3D12Device10 *This, REFGUID command_id, D3D12_META_COMMAND_PARAMETER_STAGE stage, UINT *total_structure_size_in_bytes, UINT *parameter_count, D3D12_META_COMMAND_PARAMETER_DESC *parameter_descs)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_EnumerateMetaCommandParameters(ID3D12Device10 *This, REFGUID command_id, D3D12_META_COMMAND_PARAMETER_STAGE stage, UINT *total_structure_size_in_bytes, UINT *parameter_count, D3D12_META_COMMAND_PARAMETER_DESC *parameter_descs)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -793,7 +723,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_EnumerateMetaCommandParame
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateMetaCommand(ID3D12Device10 *This, REFGUID command_id, UINT node_mask, const void *creation_parameters_data, SIZE_T creation_parameters_data_size_in_bytes, REFIID riid, void **meta_command)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateMetaCommand(ID3D12Device10 *This, REFGUID command_id, UINT node_mask, const void *creation_parameters_data, SIZE_T creation_parameters_data_size_in_bytes, REFIID riid, void **meta_command)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -809,7 +739,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateMetaCommand(ID3D12De
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateStateObject(ID3D12Device10 *This, const D3D12_STATE_OBJECT_DESC *desc, REFIID riid, void **state_object)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateStateObject(ID3D12Device10 *This, const D3D12_STATE_OBJECT_DESC *desc, REFIID riid, void **state_object)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -822,7 +752,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateStateObject(ID3D12De
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_GetRaytracingAccelerationStructurePrebuildInfo(ID3D12Device10 *This, const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS *desc, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO *info)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_GetRaytracingAccelerationStructurePrebuildInfo(ID3D12Device10 *This, const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS *desc, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO *info)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -831,7 +761,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_GetRaytracingAccelerationStru
     doors_unix_call(75, &c); /* ID3D12Device5::GetRaytracingAccelerationStructurePrebuildInfo */
 }
 
-static D3D12_DRIVER_MATCHING_IDENTIFIER_STATUS STDMETHODCALLTYPE doors_ID3D12Device10_CheckDriverMatchingIdentifier(ID3D12Device10 *This, D3D12_SERIALIZED_DATA_TYPE serialized_data_type, const D3D12_SERIALIZED_DATA_DRIVER_MATCHING_IDENTIFIER *identifier_to_check)
+static D3D12_DRIVER_MATCHING_IDENTIFIER_STATUS STDMETHODCALLTYPE doors_ID3D12Device14_CheckDriverMatchingIdentifier(ID3D12Device10 *This, D3D12_SERIALIZED_DATA_TYPE serialized_data_type, const D3D12_SERIALIZED_DATA_DRIVER_MATCHING_IDENTIFIER *identifier_to_check)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -843,7 +773,7 @@ static D3D12_DRIVER_MATCHING_IDENTIFIER_STATUS STDMETHODCALLTYPE doors_ID3D12Dev
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetBackgroundProcessingMode(ID3D12Device10 *This, D3D12_BACKGROUND_PROCESSING_MODE mode, D3D12_MEASUREMENTS_ACTION action, HANDLE event, WINBOOL *further_measurements_desired)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_SetBackgroundProcessingMode(ID3D12Device10 *This, D3D12_BACKGROUND_PROCESSING_MODE mode, D3D12_MEASUREMENTS_ACTION action, HANDLE event, WINBOOL *further_measurements_desired)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -857,7 +787,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_SetBackgroundProcessingMod
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_AddToStateObject(ID3D12Device10 *This, const D3D12_STATE_OBJECT_DESC *addition, ID3D12StateObject *state_object_to_grow_from, REFIID riid, void **new_state_object)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_AddToStateObject(ID3D12Device10 *This, const D3D12_STATE_OBJECT_DESC *addition, ID3D12StateObject *state_object_to_grow_from, REFIID riid, void **new_state_object)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -871,7 +801,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_AddToStateObject(ID3D12Dev
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateProtectedResourceSession1(ID3D12Device10 *This, const D3D12_PROTECTED_RESOURCE_SESSION_DESC1 *desc, REFIID riid, void **session)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateProtectedResourceSession1(ID3D12Device10 *This, const D3D12_PROTECTED_RESOURCE_SESSION_DESC1 *desc, REFIID riid, void **session)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -884,7 +814,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateProtectedResourceSes
     return r;
 }
 
-static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_GetResourceAllocationInfo2(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT resource_descs_count, const D3D12_RESOURCE_DESC1 *resource_descs, D3D12_RESOURCE_ALLOCATION_INFO1 *resource_allocation_info1)
+static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device14_GetResourceAllocationInfo2(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT resource_descs_count, const D3D12_RESOURCE_DESC1 *resource_descs, D3D12_RESOURCE_ALLOCATION_INFO1 *resource_allocation_info1)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -899,7 +829,7 @@ static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device10_G
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource2(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC1 *desc, D3D12_RESOURCE_STATES initial_resource_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid_resource, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommittedResource2(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC1 *desc, D3D12_RESOURCE_STATES initial_resource_state, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, REFIID riid_resource, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -917,7 +847,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource2(I
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource1(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC1 *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreatePlacedResource1(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC1 *desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE *optimized_clear_value, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -934,7 +864,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource1(ID3D
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateSamplerFeedbackUnorderedAccessView(ID3D12Device10 *This, ID3D12Resource *targeted_resource, ID3D12Resource *feedback_resource, D3D12_CPU_DESCRIPTOR_HANDLE dst_descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateSamplerFeedbackUnorderedAccessView(ID3D12Device10 *This, ID3D12Resource *targeted_resource, ID3D12Resource *feedback_resource, D3D12_CPU_DESCRIPTOR_HANDLE dst_descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -944,7 +874,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_CreateSamplerFeedbackUnordere
     doors_unix_call(83, &c); /* ID3D12Device8::CreateSamplerFeedbackUnorderedAccessView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12Device10_GetCopyableFootprints1(ID3D12Device10 *This, const D3D12_RESOURCE_DESC1 *resource_desc, UINT first_subresource, UINT subresources_count, UINT64 base_offset, D3D12_PLACED_SUBRESOURCE_FOOTPRINT *layouts, UINT *rows_count, UINT64 *row_size_in_bytes, UINT64 *total_bytes)
+static void STDMETHODCALLTYPE doors_ID3D12Device14_GetCopyableFootprints1(ID3D12Device10 *This, const D3D12_RESOURCE_DESC1 *resource_desc, UINT first_subresource, UINT subresources_count, UINT64 base_offset, D3D12_PLACED_SUBRESOURCE_FOOTPRINT *layouts, UINT *rows_count, UINT64 *row_size_in_bytes, UINT64 *total_bytes)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -959,7 +889,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Device10_GetCopyableFootprints1(ID3D12
     doors_unix_call(84, &c); /* ID3D12Device8::GetCopyableFootprints1 */
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateShaderCacheSession(ID3D12Device10 *This, const D3D12_SHADER_CACHE_SESSION_DESC *desc, REFIID riid, void **session)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateShaderCacheSession(ID3D12Device10 *This, const D3D12_SHADER_CACHE_SESSION_DESC *desc, REFIID riid, void **session)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -972,7 +902,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateShaderCacheSession(I
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_ShaderCacheControl(ID3D12Device10 *This, D3D12_SHADER_CACHE_KIND_FLAGS kinds, D3D12_SHADER_CACHE_CONTROL_FLAGS control)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_ShaderCacheControl(ID3D12Device10 *This, D3D12_SHADER_CACHE_KIND_FLAGS kinds, D3D12_SHADER_CACHE_CONTROL_FLAGS control)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -984,7 +914,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_ShaderCacheControl(ID3D12D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandQueue1(ID3D12Device10 *This, const D3D12_COMMAND_QUEUE_DESC *desc, REFIID creator_id, REFIID riid, void **command_queue)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommandQueue1(ID3D12Device10 *This, const D3D12_COMMAND_QUEUE_DESC *desc, REFIID creator_id, REFIID riid, void **command_queue)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -998,7 +928,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommandQueue1(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource3(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC1 *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid_resource, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateCommittedResource3(ID3D12Device10 *This, const D3D12_HEAP_PROPERTIES *heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC1 *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid_resource, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1018,7 +948,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateCommittedResource3(I
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource2(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC1 *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreatePlacedResource2(ID3D12Device10 *This, ID3D12Heap *heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC1 *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1037,7 +967,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreatePlacedResource2(ID3D
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource2(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid, void **resource)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateReservedResource2(ID3D12Device10 *This, const D3D12_RESOURCE_DESC *desc, D3D12_BARRIER_LAYOUT initial_layout, const D3D12_CLEAR_VALUE *optimized_clear_value, ID3D12ProtectedResourceSession *protected_session, UINT32 castable_formats_count, DXGI_FORMAT *castable_formats, REFIID riid, void **resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1055,89 +985,147 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Device10_CreateReservedResource2(ID
     return r;
 }
 
-static const ID3D12Device10Vtbl ID3D12Device10_vtbl = {
-    doors_ID3D12Device10_QueryInterface,
-    doors_ID3D12Device10_AddRef,
-    doors_ID3D12Device10_Release,
-    doors_ID3D12Device10_GetPrivateData,
-    doors_ID3D12Device10_SetPrivateData,
-    doors_ID3D12Device10_SetPrivateDataInterface,
-    doors_ID3D12Device10_SetName,
-    doors_ID3D12Device10_GetNodeCount,
-    doors_ID3D12Device10_CreateCommandQueue,
-    doors_ID3D12Device10_CreateCommandAllocator,
-    doors_ID3D12Device10_CreateGraphicsPipelineState,
-    doors_ID3D12Device10_CreateComputePipelineState,
-    doors_ID3D12Device10_CreateCommandList,
-    doors_ID3D12Device10_CheckFeatureSupport,
-    doors_ID3D12Device10_CreateDescriptorHeap,
-    doors_ID3D12Device10_GetDescriptorHandleIncrementSize,
-    doors_ID3D12Device10_CreateRootSignature,
-    doors_ID3D12Device10_CreateConstantBufferView,
-    doors_ID3D12Device10_CreateShaderResourceView,
-    doors_ID3D12Device10_CreateUnorderedAccessView,
-    doors_ID3D12Device10_CreateRenderTargetView,
-    doors_ID3D12Device10_CreateDepthStencilView,
-    doors_ID3D12Device10_CreateSampler,
-    doors_ID3D12Device10_CopyDescriptors,
-    doors_ID3D12Device10_CopyDescriptorsSimple,
-    doors_ID3D12Device10_GetResourceAllocationInfo,
-    doors_ID3D12Device10_GetCustomHeapProperties,
-    doors_ID3D12Device10_CreateCommittedResource,
-    doors_ID3D12Device10_CreateHeap,
-    doors_ID3D12Device10_CreatePlacedResource,
-    doors_ID3D12Device10_CreateReservedResource,
-    doors_ID3D12Device10_CreateSharedHandle,
-    doors_ID3D12Device10_OpenSharedHandle,
-    doors_ID3D12Device10_OpenSharedHandleByName,
-    doors_ID3D12Device10_MakeResident,
-    doors_ID3D12Device10_Evict,
-    doors_ID3D12Device10_CreateFence,
-    doors_ID3D12Device10_GetDeviceRemovedReason,
-    doors_ID3D12Device10_GetCopyableFootprints,
-    doors_ID3D12Device10_CreateQueryHeap,
-    doors_ID3D12Device10_SetStablePowerState,
-    doors_ID3D12Device10_CreateCommandSignature,
-    doors_ID3D12Device10_GetResourceTiling,
-    doors_ID3D12Device10_GetAdapterLuid,
-    doors_ID3D12Device10_CreatePipelineLibrary,
-    doors_ID3D12Device10_SetEventOnMultipleFenceCompletion,
-    doors_ID3D12Device10_SetResidencyPriority,
-    doors_ID3D12Device10_CreatePipelineState,
-    doors_ID3D12Device10_OpenExistingHeapFromAddress,
-    doors_ID3D12Device10_OpenExistingHeapFromFileMapping,
-    doors_ID3D12Device10_EnqueueMakeResident,
-    doors_ID3D12Device10_CreateCommandList1,
-    doors_ID3D12Device10_CreateProtectedResourceSession,
-    doors_ID3D12Device10_CreateCommittedResource1,
-    doors_ID3D12Device10_CreateHeap1,
-    doors_ID3D12Device10_CreateReservedResource1,
-    doors_ID3D12Device10_GetResourceAllocationInfo1,
-    doors_ID3D12Device10_CreateLifetimeTracker,
-    doors_ID3D12Device10_RemoveDevice,
-    doors_ID3D12Device10_EnumerateMetaCommands,
-    doors_ID3D12Device10_EnumerateMetaCommandParameters,
-    doors_ID3D12Device10_CreateMetaCommand,
-    doors_ID3D12Device10_CreateStateObject,
-    doors_ID3D12Device10_GetRaytracingAccelerationStructurePrebuildInfo,
-    doors_ID3D12Device10_CheckDriverMatchingIdentifier,
-    doors_ID3D12Device10_SetBackgroundProcessingMode,
-    doors_ID3D12Device10_AddToStateObject,
-    doors_ID3D12Device10_CreateProtectedResourceSession1,
-    doors_ID3D12Device10_GetResourceAllocationInfo2,
-    doors_ID3D12Device10_CreateCommittedResource2,
-    doors_ID3D12Device10_CreatePlacedResource1,
-    doors_ID3D12Device10_CreateSamplerFeedbackUnorderedAccessView,
-    doors_ID3D12Device10_GetCopyableFootprints1,
-    doors_ID3D12Device10_CreateShaderCacheSession,
-    doors_ID3D12Device10_ShaderCacheControl,
-    doors_ID3D12Device10_CreateCommandQueue1,
-    doors_ID3D12Device10_CreateCommittedResource3,
-    doors_ID3D12Device10_CreatePlacedResource2,
-    doors_ID3D12Device10_CreateReservedResource2,
+static void STDMETHODCALLTYPE doors_ID3D12Device14_CreateSampler2(ID3D12Device10 *This, const void *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, desc);
+    DOORS_ARG(2, descriptor);
+    doors_unix_call(91, &c); /* ID3D12Device11::CreateSampler2 */
+}
+
+static D3D12_RESOURCE_ALLOCATION_INFO * STDMETHODCALLTYPE doors_ID3D12Device14_GetResourceAllocationInfo3(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT count, const D3D12_RESOURCE_DESC1 *descs, const UINT32 *castable_counts, const DXGI_FORMAT *const *castable_formats, D3D12_RESOURCE_ALLOCATION_INFO1 *infos)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, __ret);
+    DOORS_ARG(2, visible_mask);
+    DOORS_ARG(3, count);
+    DOORS_ARG(4, descs);
+    DOORS_ARG(5, castable_counts);
+    DOORS_ARG(6, castable_formats);
+    DOORS_ARG(7, infos);
+    doors_unix_call(92, &c); /* ID3D12Device12::GetResourceAllocationInfo3 */
+    D3D12_RESOURCE_ALLOCATION_INFO * r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12Device14_OpenExistingHeapFromAddress1(ID3D12Device10 *This, const void *address, SIZE_T size, REFIID riid, void **heap);
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary(ID3D12Device10 *This, UINT node_mask, const void *library, SIZE_T size, LPCWSTR name, REFIID riid, void **root_signature)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, node_mask);
+    DOORS_ARG(2, library);
+    DOORS_ARG(3, size);
+    DOORS_ARG(4, name);
+    DOORS_ARG(5, riid);
+    DOORS_ARG(6, root_signature);
+    doors_unix_call(94, &c); /* ID3D12Device14::CreateRootSignatureFromSubobjectInLibrary */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+struct ID3D12Device14_vtbl_type
+{
+    ID3D12Device10Vtbl base;
+    void (STDMETHODCALLTYPE *CreateSampler2)(ID3D12Device10 *This, const void *desc, D3D12_CPU_DESCRIPTOR_HANDLE descriptor);
+    D3D12_RESOURCE_ALLOCATION_INFO * (STDMETHODCALLTYPE *GetResourceAllocationInfo3)(ID3D12Device10 *This, D3D12_RESOURCE_ALLOCATION_INFO *__ret, UINT visible_mask, UINT count, const D3D12_RESOURCE_DESC1 *descs, const UINT32 *castable_counts, const DXGI_FORMAT *const *castable_formats, D3D12_RESOURCE_ALLOCATION_INFO1 *infos);
+    HRESULT (STDMETHODCALLTYPE *OpenExistingHeapFromAddress1)(ID3D12Device10 *This, const void *address, SIZE_T size, REFIID riid, void **heap);
+    HRESULT (STDMETHODCALLTYPE *CreateRootSignatureFromSubobjectInLibrary)(ID3D12Device10 *This, UINT node_mask, const void *library, SIZE_T size, LPCWSTR name, REFIID riid, void **root_signature);
+};
+static const struct ID3D12Device14_vtbl_type ID3D12Device14_vtbl = {
+    {
+    doors_ID3D12Device14_QueryInterface,
+    doors_ID3D12Device14_AddRef,
+    doors_ID3D12Device14_Release,
+    doors_ID3D12Device14_GetPrivateData,
+    doors_ID3D12Device14_SetPrivateData,
+    doors_ID3D12Device14_SetPrivateDataInterface,
+    doors_ID3D12Device14_SetName,
+    doors_ID3D12Device14_GetNodeCount,
+    doors_ID3D12Device14_CreateCommandQueue,
+    doors_ID3D12Device14_CreateCommandAllocator,
+    doors_ID3D12Device14_CreateGraphicsPipelineState,
+    doors_ID3D12Device14_CreateComputePipelineState,
+    doors_ID3D12Device14_CreateCommandList,
+    doors_ID3D12Device14_CheckFeatureSupport,
+    doors_ID3D12Device14_CreateDescriptorHeap,
+    doors_ID3D12Device14_GetDescriptorHandleIncrementSize,
+    doors_ID3D12Device14_CreateRootSignature,
+    doors_ID3D12Device14_CreateConstantBufferView,
+    doors_ID3D12Device14_CreateShaderResourceView,
+    doors_ID3D12Device14_CreateUnorderedAccessView,
+    doors_ID3D12Device14_CreateRenderTargetView,
+    doors_ID3D12Device14_CreateDepthStencilView,
+    doors_ID3D12Device14_CreateSampler,
+    doors_ID3D12Device14_CopyDescriptors,
+    doors_ID3D12Device14_CopyDescriptorsSimple,
+    doors_ID3D12Device14_GetResourceAllocationInfo,
+    doors_ID3D12Device14_GetCustomHeapProperties,
+    doors_ID3D12Device14_CreateCommittedResource,
+    doors_ID3D12Device14_CreateHeap,
+    doors_ID3D12Device14_CreatePlacedResource,
+    doors_ID3D12Device14_CreateReservedResource,
+    doors_custom_ID3D12Device14_CreateSharedHandle,
+    doors_custom_ID3D12Device14_OpenSharedHandle,
+    doors_custom_ID3D12Device14_OpenSharedHandleByName,
+    doors_ID3D12Device14_MakeResident,
+    doors_ID3D12Device14_Evict,
+    doors_ID3D12Device14_CreateFence,
+    doors_ID3D12Device14_GetDeviceRemovedReason,
+    doors_ID3D12Device14_GetCopyableFootprints,
+    doors_ID3D12Device14_CreateQueryHeap,
+    doors_ID3D12Device14_SetStablePowerState,
+    doors_ID3D12Device14_CreateCommandSignature,
+    doors_ID3D12Device14_GetResourceTiling,
+    doors_ID3D12Device14_GetAdapterLuid,
+    doors_ID3D12Device14_CreatePipelineLibrary,
+    doors_custom_ID3D12Device14_SetEventOnMultipleFenceCompletion,
+    doors_ID3D12Device14_SetResidencyPriority,
+    doors_ID3D12Device14_CreatePipelineState,
+    doors_custom_ID3D12Device14_OpenExistingHeapFromAddress,
+    doors_custom_ID3D12Device14_OpenExistingHeapFromFileMapping,
+    doors_ID3D12Device14_EnqueueMakeResident,
+    doors_ID3D12Device14_CreateCommandList1,
+    doors_ID3D12Device14_CreateProtectedResourceSession,
+    doors_ID3D12Device14_CreateCommittedResource1,
+    doors_ID3D12Device14_CreateHeap1,
+    doors_ID3D12Device14_CreateReservedResource1,
+    doors_ID3D12Device14_GetResourceAllocationInfo1,
+    doors_ID3D12Device14_CreateLifetimeTracker,
+    doors_ID3D12Device14_RemoveDevice,
+    doors_ID3D12Device14_EnumerateMetaCommands,
+    doors_ID3D12Device14_EnumerateMetaCommandParameters,
+    doors_ID3D12Device14_CreateMetaCommand,
+    doors_ID3D12Device14_CreateStateObject,
+    doors_ID3D12Device14_GetRaytracingAccelerationStructurePrebuildInfo,
+    doors_ID3D12Device14_CheckDriverMatchingIdentifier,
+    doors_ID3D12Device14_SetBackgroundProcessingMode,
+    doors_ID3D12Device14_AddToStateObject,
+    doors_ID3D12Device14_CreateProtectedResourceSession1,
+    doors_ID3D12Device14_GetResourceAllocationInfo2,
+    doors_ID3D12Device14_CreateCommittedResource2,
+    doors_ID3D12Device14_CreatePlacedResource1,
+    doors_ID3D12Device14_CreateSamplerFeedbackUnorderedAccessView,
+    doors_ID3D12Device14_GetCopyableFootprints1,
+    doors_ID3D12Device14_CreateShaderCacheSession,
+    doors_ID3D12Device14_ShaderCacheControl,
+    doors_ID3D12Device14_CreateCommandQueue1,
+    doors_ID3D12Device14_CreateCommittedResource3,
+    doors_ID3D12Device14_CreatePlacedResource2,
+    doors_ID3D12Device14_CreateReservedResource2,
+    },
+    doors_ID3D12Device14_CreateSampler2,
+    doors_ID3D12Device14_GetResourceAllocationInfo3,
+    doors_custom_ID3D12Device14_OpenExistingHeapFromAddress1,
+    doors_ID3D12Device14_CreateRootSignatureFromSubobjectInLibrary,
 };
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_QueryInterface(ID3D12CommandQueue *This, REFIID riid, void **ppvObject)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_QueryInterface(ID3D12CommandQueue *This, REFIID riid, void **ppvObject)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1149,7 +1137,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_QueryInterface(ID3D12C
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue_AddRef(ID3D12CommandQueue *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue1_AddRef(ID3D12CommandQueue *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1159,7 +1147,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue_AddRef(ID3D12CommandQueu
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue_Release(ID3D12CommandQueue *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue1_Release(ID3D12CommandQueue *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1169,7 +1157,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12CommandQueue_Release(ID3D12CommandQue
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_GetPrivateData(ID3D12CommandQueue *This, REFGUID guid, UINT *data_size, void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetPrivateData(ID3D12CommandQueue *This, REFGUID guid, UINT *data_size, void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1182,7 +1170,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_GetPrivateData(ID3D12C
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetPrivateData(ID3D12CommandQueue *This, REFGUID guid, UINT data_size, const void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetPrivateData(ID3D12CommandQueue *This, REFGUID guid, UINT data_size, const void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1195,7 +1183,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetPrivateData(ID3D12C
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetPrivateDataInterface(ID3D12CommandQueue *This, REFGUID guid, const IUnknown *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetPrivateDataInterface(ID3D12CommandQueue *This, REFGUID guid, const IUnknown *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1207,7 +1195,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetPrivateDataInterfac
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetName(ID3D12CommandQueue *This, const WCHAR *name)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetName(ID3D12CommandQueue *This, const WCHAR *name)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1218,19 +1206,19 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetName(ID3D12CommandQ
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_GetDevice(ID3D12CommandQueue *This, REFIID riid, void **device)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetDevice(ID3D12CommandQueue *This, REFIID riid, void **device)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_UpdateTileMappings(ID3D12CommandQueue *This, ID3D12Resource *resource, UINT region_count, const D3D12_TILED_RESOURCE_COORDINATE *region_start_coordinates, const D3D12_TILE_REGION_SIZE *region_sizes, ID3D12Heap *heap, UINT range_count, const D3D12_TILE_RANGE_FLAGS *range_flags, const UINT *heap_range_offsets, const UINT *range_tile_counts, D3D12_TILE_MAPPING_FLAGS flags)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_UpdateTileMappings(ID3D12CommandQueue *This, ID3D12Resource *resource, UINT region_count, const D3D12_TILED_RESOURCE_COORDINATE *region_start_coordinates, const D3D12_TILE_REGION_SIZE *region_sizes, ID3D12Heap *heap, UINT range_count, const D3D12_TILE_RANGE_FLAGS *range_flags, const UINT *heap_range_offsets, const UINT *range_tile_counts, D3D12_TILE_MAPPING_FLAGS flags)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1244,10 +1232,10 @@ static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_UpdateTileMappings(ID3D12
     DOORS_ARG(8, heap_range_offsets);
     DOORS_ARG(9, range_tile_counts);
     DOORS_ARG(10, flags);
-    doors_unix_call(92, &c); /* ID3D12CommandQueue::UpdateTileMappings */
+    doors_unix_call(96, &c); /* ID3D12CommandQueue::UpdateTileMappings */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_CopyTileMappings(ID3D12CommandQueue *This, ID3D12Resource *dst_resource, const D3D12_TILED_RESOURCE_COORDINATE *dst_region_start_coordinate, ID3D12Resource *src_resource, const D3D12_TILED_RESOURCE_COORDINATE *src_region_start_coordinate, const D3D12_TILE_REGION_SIZE *region_size, D3D12_TILE_MAPPING_FLAGS flags)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_CopyTileMappings(ID3D12CommandQueue *This, ID3D12Resource *dst_resource, const D3D12_TILED_RESOURCE_COORDINATE *dst_region_start_coordinate, ID3D12Resource *src_resource, const D3D12_TILED_RESOURCE_COORDINATE *src_region_start_coordinate, const D3D12_TILE_REGION_SIZE *region_size, D3D12_TILE_MAPPING_FLAGS flags)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1257,113 +1245,171 @@ static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_CopyTileMappings(ID3D12Co
     DOORS_ARG(4, src_region_start_coordinate);
     DOORS_ARG(5, region_size);
     DOORS_ARG(6, flags);
-    doors_unix_call(93, &c); /* ID3D12CommandQueue::CopyTileMappings */
+    doors_unix_call(97, &c); /* ID3D12CommandQueue::CopyTileMappings */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_ExecuteCommandLists(ID3D12CommandQueue *This, UINT command_list_count, ID3D12CommandList *const *command_lists)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_ExecuteCommandLists(ID3D12CommandQueue *This, UINT command_list_count, ID3D12CommandList *const *command_lists)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, command_list_count);
     DOORS_ARG(2, command_lists);
-    doors_unix_call(94, &c); /* ID3D12CommandQueue::ExecuteCommandLists */
+    doors_unix_call(98, &c); /* ID3D12CommandQueue::ExecuteCommandLists */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_SetMarker(ID3D12CommandQueue *This, UINT metadata, const void *data, UINT size)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetMarker(ID3D12CommandQueue *This, UINT metadata, const void *data, UINT size)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, metadata);
     DOORS_ARG(2, data);
     DOORS_ARG(3, size);
-    doors_unix_call(95, &c); /* ID3D12CommandQueue::SetMarker */
+    doors_unix_call(99, &c); /* ID3D12CommandQueue::SetMarker */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_BeginEvent(ID3D12CommandQueue *This, UINT metadata, const void *data, UINT size)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_BeginEvent(ID3D12CommandQueue *This, UINT metadata, const void *data, UINT size)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, metadata);
     DOORS_ARG(2, data);
     DOORS_ARG(3, size);
-    doors_unix_call(96, &c); /* ID3D12CommandQueue::BeginEvent */
+    doors_unix_call(100, &c); /* ID3D12CommandQueue::BeginEvent */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12CommandQueue_EndEvent(ID3D12CommandQueue *This)
+static void STDMETHODCALLTYPE doors_ID3D12CommandQueue1_EndEvent(ID3D12CommandQueue *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(97, &c); /* ID3D12CommandQueue::EndEvent */
+    doors_unix_call(101, &c); /* ID3D12CommandQueue::EndEvent */
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_Signal(ID3D12CommandQueue *This, ID3D12Fence *fence, UINT64 value)
-{
-    struct doors_call c = {0};
-    DOORS_ARG(0, This);
-    DOORS_ARG(1, fence);
-    DOORS_ARG(2, value);
-    doors_unix_call(98, &c); /* ID3D12CommandQueue::Signal */
-    HRESULT r;
-    memcpy(&r, &c.ret, sizeof(r));
-    return r;
-}
-
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_Wait(ID3D12CommandQueue *This, ID3D12Fence *fence, UINT64 value)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_Signal(ID3D12CommandQueue *This, ID3D12Fence *fence, UINT64 value)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, fence);
     DOORS_ARG(2, value);
-    doors_unix_call(99, &c); /* ID3D12CommandQueue::Wait */
+    doors_unix_call(102, &c); /* ID3D12CommandQueue::Signal */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue_GetTimestampFrequency(ID3D12CommandQueue *This, UINT64 *frequency)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_Wait(ID3D12CommandQueue *This, ID3D12Fence *fence, UINT64 value)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, fence);
+    DOORS_ARG(2, value);
+    doors_unix_call(103, &c); /* ID3D12CommandQueue::Wait */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetTimestampFrequency(ID3D12CommandQueue *This, UINT64 *frequency)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, frequency);
-    doors_unix_call(100, &c); /* ID3D12CommandQueue::GetTimestampFrequency */
+    doors_unix_call(104, &c); /* ID3D12CommandQueue::GetTimestampFrequency */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-HRESULT STDMETHODCALLTYPE doors_custom_ID3D12CommandQueue_GetClockCalibration(ID3D12CommandQueue *This, UINT64 *gpu_timestamp, UINT64 *cpu_timestamp);
+HRESULT STDMETHODCALLTYPE doors_custom_ID3D12CommandQueue1_GetClockCalibration(ID3D12CommandQueue *This, UINT64 *gpu_timestamp, UINT64 *cpu_timestamp);
 
-static D3D12_COMMAND_QUEUE_DESC * STDMETHODCALLTYPE doors_ID3D12CommandQueue_GetDesc(ID3D12CommandQueue *This, D3D12_COMMAND_QUEUE_DESC *__ret)
+static D3D12_COMMAND_QUEUE_DESC * STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetDesc(ID3D12CommandQueue *This, D3D12_COMMAND_QUEUE_DESC *__ret)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(102, &c); /* ID3D12CommandQueue::GetDesc */
+    doors_unix_call(106, &c); /* ID3D12CommandQueue::GetDesc */
     D3D12_COMMAND_QUEUE_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static const ID3D12CommandQueueVtbl ID3D12CommandQueue_vtbl = {
-    doors_ID3D12CommandQueue_QueryInterface,
-    doors_ID3D12CommandQueue_AddRef,
-    doors_ID3D12CommandQueue_Release,
-    doors_ID3D12CommandQueue_GetPrivateData,
-    doors_ID3D12CommandQueue_SetPrivateData,
-    doors_ID3D12CommandQueue_SetPrivateDataInterface,
-    doors_ID3D12CommandQueue_SetName,
-    doors_ID3D12CommandQueue_GetDevice,
-    doors_ID3D12CommandQueue_UpdateTileMappings,
-    doors_ID3D12CommandQueue_CopyTileMappings,
-    doors_ID3D12CommandQueue_ExecuteCommandLists,
-    doors_ID3D12CommandQueue_SetMarker,
-    doors_ID3D12CommandQueue_BeginEvent,
-    doors_ID3D12CommandQueue_EndEvent,
-    doors_ID3D12CommandQueue_Signal,
-    doors_ID3D12CommandQueue_Wait,
-    doors_ID3D12CommandQueue_GetTimestampFrequency,
-    doors_custom_ID3D12CommandQueue_GetClockCalibration,
-    doors_ID3D12CommandQueue_GetDesc,
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetProcessPriority(ID3D12CommandQueue *This, UINT priority)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, priority);
+    doors_unix_call(107, &c); /* ID3D12CommandQueue1::SetProcessPriority */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetProcessPriority(ID3D12CommandQueue *This, UINT *priority)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, priority);
+    doors_unix_call(108, &c); /* ID3D12CommandQueue1::GetProcessPriority */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_SetGlobalPriority(ID3D12CommandQueue *This, UINT priority)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, priority);
+    doors_unix_call(109, &c); /* ID3D12CommandQueue1::SetGlobalPriority */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandQueue1_GetGlobalPriority(ID3D12CommandQueue *This, UINT *priority)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, priority);
+    doors_unix_call(110, &c); /* ID3D12CommandQueue1::GetGlobalPriority */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+struct ID3D12CommandQueue1_vtbl_type
+{
+    ID3D12CommandQueueVtbl base;
+    HRESULT (STDMETHODCALLTYPE *SetProcessPriority)(ID3D12CommandQueue *This, UINT priority);
+    HRESULT (STDMETHODCALLTYPE *GetProcessPriority)(ID3D12CommandQueue *This, UINT *priority);
+    HRESULT (STDMETHODCALLTYPE *SetGlobalPriority)(ID3D12CommandQueue *This, UINT priority);
+    HRESULT (STDMETHODCALLTYPE *GetGlobalPriority)(ID3D12CommandQueue *This, UINT *priority);
+};
+static const struct ID3D12CommandQueue1_vtbl_type ID3D12CommandQueue1_vtbl = {
+    {
+    doors_ID3D12CommandQueue1_QueryInterface,
+    doors_ID3D12CommandQueue1_AddRef,
+    doors_ID3D12CommandQueue1_Release,
+    doors_ID3D12CommandQueue1_GetPrivateData,
+    doors_ID3D12CommandQueue1_SetPrivateData,
+    doors_ID3D12CommandQueue1_SetPrivateDataInterface,
+    doors_ID3D12CommandQueue1_SetName,
+    doors_ID3D12CommandQueue1_GetDevice,
+    doors_ID3D12CommandQueue1_UpdateTileMappings,
+    doors_ID3D12CommandQueue1_CopyTileMappings,
+    doors_ID3D12CommandQueue1_ExecuteCommandLists,
+    doors_ID3D12CommandQueue1_SetMarker,
+    doors_ID3D12CommandQueue1_BeginEvent,
+    doors_ID3D12CommandQueue1_EndEvent,
+    doors_ID3D12CommandQueue1_Signal,
+    doors_ID3D12CommandQueue1_Wait,
+    doors_ID3D12CommandQueue1_GetTimestampFrequency,
+    doors_custom_ID3D12CommandQueue1_GetClockCalibration,
+    doors_ID3D12CommandQueue1_GetDesc,
+    },
+    doors_ID3D12CommandQueue1_SetProcessPriority,
+    doors_ID3D12CommandQueue1_GetProcessPriority,
+    doors_ID3D12CommandQueue1_SetGlobalPriority,
+    doors_ID3D12CommandQueue1_GetGlobalPriority,
 };
 
 static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandAllocator_QueryInterface(ID3D12CommandAllocator *This, REFIID riid, void **ppvObject)
@@ -1453,7 +1499,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandAllocator_GetDevice(ID3D12Co
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -1463,7 +1509,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandAllocator_Reset(ID3D12Comman
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(103, &c); /* ID3D12CommandAllocator::Reset */
+    doors_unix_call(111, &c); /* ID3D12CommandAllocator::Reset */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -1481,7 +1527,7 @@ static const ID3D12CommandAllocatorVtbl ID3D12CommandAllocator_vtbl = {
     doors_ID3D12CommandAllocator_Reset,
 };
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_QueryInterface(ID3D12GraphicsCommandList7 *This, REFIID riid, void **ppvObject)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_QueryInterface(ID3D12GraphicsCommandList7 *This, REFIID riid, void **ppvObject)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1493,7 +1539,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_QueryInterface
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AddRef(ID3D12GraphicsCommandList7 *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_AddRef(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1503,7 +1549,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AddRef(ID3D12Gra
     return r;
 }
 
-static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Release(ID3D12GraphicsCommandList7 *This)
+static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_Release(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1513,7 +1559,7 @@ static ULONG STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Release(ID3D12Gr
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_GetPrivateData(ID3D12GraphicsCommandList7 *This, REFGUID guid, UINT *data_size, void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_GetPrivateData(ID3D12GraphicsCommandList7 *This, REFGUID guid, UINT *data_size, void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1526,7 +1572,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_GetPrivateData
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPrivateData(ID3D12GraphicsCommandList7 *This, REFGUID guid, UINT data_size, const void *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetPrivateData(ID3D12GraphicsCommandList7 *This, REFGUID guid, UINT data_size, const void *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1539,7 +1585,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPrivateData
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPrivateDataInterface(ID3D12GraphicsCommandList7 *This, REFGUID guid, const IUnknown *data)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetPrivateDataInterface(ID3D12GraphicsCommandList7 *This, REFGUID guid, const IUnknown *data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1551,7 +1597,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPrivateData
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetName(ID3D12GraphicsCommandList7 *This, const WCHAR *name)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetName(ID3D12GraphicsCommandList7 *This, const WCHAR *name)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1562,59 +1608,59 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetName(ID3D12
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_GetDevice(ID3D12GraphicsCommandList7 *This, REFIID riid, void **device)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_GetDevice(ID3D12GraphicsCommandList7 *This, REFIID riid, void **device)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static D3D12_COMMAND_LIST_TYPE STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_GetType(ID3D12GraphicsCommandList7 *This)
+static D3D12_COMMAND_LIST_TYPE STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_GetType(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(104, &c); /* ID3D12CommandList::GetType */
+    doors_unix_call(112, &c); /* ID3D12CommandList::GetType */
     D3D12_COMMAND_LIST_TYPE r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Close(ID3D12GraphicsCommandList7 *This)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_Close(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(105, &c); /* ID3D12GraphicsCommandList::Close */
+    doors_unix_call(113, &c); /* ID3D12GraphicsCommandList::Close */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Reset(ID3D12GraphicsCommandList7 *This, ID3D12CommandAllocator *allocator, ID3D12PipelineState *initial_state)
+static HRESULT STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_Reset(ID3D12GraphicsCommandList7 *This, ID3D12CommandAllocator *allocator, ID3D12PipelineState *initial_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, allocator);
     DOORS_ARG(2, initial_state);
-    doors_unix_call(106, &c); /* ID3D12GraphicsCommandList::Reset */
+    doors_unix_call(114, &c); /* ID3D12GraphicsCommandList::Reset */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearState(ID3D12GraphicsCommandList7 *This, ID3D12PipelineState *pipeline_state)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ClearState(ID3D12GraphicsCommandList7 *This, ID3D12PipelineState *pipeline_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pipeline_state);
-    doors_unix_call(107, &c); /* ID3D12GraphicsCommandList::ClearState */
+    doors_unix_call(115, &c); /* ID3D12GraphicsCommandList::ClearState */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DrawInstanced(ID3D12GraphicsCommandList7 *This, UINT vertex_count_per_instance, UINT instance_count, UINT start_vertex_location, UINT start_instance_location)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_DrawInstanced(ID3D12GraphicsCommandList7 *This, UINT vertex_count_per_instance, UINT instance_count, UINT start_vertex_location, UINT start_instance_location)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1622,10 +1668,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DrawInstanced(ID3
     DOORS_ARG(2, instance_count);
     DOORS_ARG(3, start_vertex_location);
     DOORS_ARG(4, start_instance_location);
-    doors_unix_call(108, &c); /* ID3D12GraphicsCommandList::DrawInstanced */
+    doors_unix_call(116, &c); /* ID3D12GraphicsCommandList::DrawInstanced */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DrawIndexedInstanced(ID3D12GraphicsCommandList7 *This, UINT index_count_per_instance, UINT instance_count, UINT start_vertex_location, INT base_vertex_location, UINT start_instance_location)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_DrawIndexedInstanced(ID3D12GraphicsCommandList7 *This, UINT index_count_per_instance, UINT instance_count, UINT start_vertex_location, INT base_vertex_location, UINT start_instance_location)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1634,20 +1680,20 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DrawIndexedInstan
     DOORS_ARG(3, start_vertex_location);
     DOORS_ARG(4, base_vertex_location);
     DOORS_ARG(5, start_instance_location);
-    doors_unix_call(109, &c); /* ID3D12GraphicsCommandList::DrawIndexedInstanced */
+    doors_unix_call(117, &c); /* ID3D12GraphicsCommandList::DrawIndexedInstanced */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Dispatch(ID3D12GraphicsCommandList7 *This, UINT x, UINT u, UINT z)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_Dispatch(ID3D12GraphicsCommandList7 *This, UINT x, UINT u, UINT z)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, x);
     DOORS_ARG(2, u);
     DOORS_ARG(3, z);
-    doors_unix_call(110, &c); /* ID3D12GraphicsCommandList::Dispatch */
+    doors_unix_call(118, &c); /* ID3D12GraphicsCommandList::Dispatch */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyBufferRegion(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT64 byte_count)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_CopyBufferRegion(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT64 byte_count)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1656,10 +1702,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyBufferRegion(
     DOORS_ARG(3, src_buffer);
     DOORS_ARG(4, src_offset);
     DOORS_ARG(5, byte_count);
-    doors_unix_call(111, &c); /* ID3D12GraphicsCommandList::CopyBufferRegion */
+    doors_unix_call(119, &c); /* ID3D12GraphicsCommandList::CopyBufferRegion */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyTextureRegion(ID3D12GraphicsCommandList7 *This, const D3D12_TEXTURE_COPY_LOCATION *dst, UINT dst_x, UINT dst_y, UINT dst_z, const D3D12_TEXTURE_COPY_LOCATION *src, const D3D12_BOX *src_box)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_CopyTextureRegion(ID3D12GraphicsCommandList7 *This, const D3D12_TEXTURE_COPY_LOCATION *dst, UINT dst_x, UINT dst_y, UINT dst_z, const D3D12_TEXTURE_COPY_LOCATION *src, const D3D12_BOX *src_box)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1669,19 +1715,19 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyTextureRegion
     DOORS_ARG(4, dst_z);
     DOORS_ARG(5, src);
     DOORS_ARG(6, src_box);
-    doors_unix_call(112, &c); /* ID3D12GraphicsCommandList::CopyTextureRegion */
+    doors_unix_call(120, &c); /* ID3D12GraphicsCommandList::CopyTextureRegion */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyResource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, ID3D12Resource *src_resource)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_CopyResource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, ID3D12Resource *src_resource)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, dst_resource);
     DOORS_ARG(2, src_resource);
-    doors_unix_call(113, &c); /* ID3D12GraphicsCommandList::CopyResource */
+    doors_unix_call(121, &c); /* ID3D12GraphicsCommandList::CopyResource */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyTiles(ID3D12GraphicsCommandList7 *This, ID3D12Resource *tiled_resource, const D3D12_TILED_RESOURCE_COORDINATE *tile_region_start_coordinate, const D3D12_TILE_REGION_SIZE *tile_region_size, ID3D12Resource *buffer, UINT64 buffer_offset, D3D12_TILE_COPY_FLAGS flags)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_CopyTiles(ID3D12GraphicsCommandList7 *This, ID3D12Resource *tiled_resource, const D3D12_TILED_RESOURCE_COORDINATE *tile_region_start_coordinate, const D3D12_TILE_REGION_SIZE *tile_region_size, ID3D12Resource *buffer, UINT64 buffer_offset, D3D12_TILE_COPY_FLAGS flags)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1691,10 +1737,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyTiles(ID3D12G
     DOORS_ARG(4, buffer);
     DOORS_ARG(5, buffer_offset);
     DOORS_ARG(6, flags);
-    doors_unix_call(114, &c); /* ID3D12GraphicsCommandList::CopyTiles */
+    doors_unix_call(122, &c); /* ID3D12GraphicsCommandList::CopyTiles */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveSubresource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, UINT dst_sub_resource, ID3D12Resource *src_resource, UINT src_sub_resource, DXGI_FORMAT format)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ResolveSubresource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, UINT dst_sub_resource, ID3D12Resource *src_resource, UINT src_sub_resource, DXGI_FORMAT format)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1703,140 +1749,140 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveSubresourc
     DOORS_ARG(3, src_resource);
     DOORS_ARG(4, src_sub_resource);
     DOORS_ARG(5, format);
-    doors_unix_call(115, &c); /* ID3D12GraphicsCommandList::ResolveSubresource */
+    doors_unix_call(123, &c); /* ID3D12GraphicsCommandList::ResolveSubresource */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_IASetPrimitiveTopology(ID3D12GraphicsCommandList7 *This, D3D12_PRIMITIVE_TOPOLOGY primitive_topology)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_IASetPrimitiveTopology(ID3D12GraphicsCommandList7 *This, D3D12_PRIMITIVE_TOPOLOGY primitive_topology)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, primitive_topology);
-    doors_unix_call(116, &c); /* ID3D12GraphicsCommandList::IASetPrimitiveTopology */
+    doors_unix_call(124, &c); /* ID3D12GraphicsCommandList::IASetPrimitiveTopology */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_RSSetViewports(ID3D12GraphicsCommandList7 *This, UINT viewport_count, const D3D12_VIEWPORT *viewports)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_RSSetViewports(ID3D12GraphicsCommandList7 *This, UINT viewport_count, const D3D12_VIEWPORT *viewports)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, viewport_count);
     DOORS_ARG(2, viewports);
-    doors_unix_call(117, &c); /* ID3D12GraphicsCommandList::RSSetViewports */
+    doors_unix_call(125, &c); /* ID3D12GraphicsCommandList::RSSetViewports */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_RSSetScissorRects(ID3D12GraphicsCommandList7 *This, UINT rect_count, const D3D12_RECT *rects)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_RSSetScissorRects(ID3D12GraphicsCommandList7 *This, UINT rect_count, const D3D12_RECT *rects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, rect_count);
     DOORS_ARG(2, rects);
-    doors_unix_call(118, &c); /* ID3D12GraphicsCommandList::RSSetScissorRects */
+    doors_unix_call(126, &c); /* ID3D12GraphicsCommandList::RSSetScissorRects */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_OMSetBlendFactor(ID3D12GraphicsCommandList7 *This, const FLOAT blend_factor[4])
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_OMSetBlendFactor(ID3D12GraphicsCommandList7 *This, const FLOAT blend_factor[4])
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, blend_factor);
-    doors_unix_call(119, &c); /* ID3D12GraphicsCommandList::OMSetBlendFactor */
+    doors_unix_call(127, &c); /* ID3D12GraphicsCommandList::OMSetBlendFactor */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_OMSetStencilRef(ID3D12GraphicsCommandList7 *This, UINT stencil_ref)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_OMSetStencilRef(ID3D12GraphicsCommandList7 *This, UINT stencil_ref)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, stencil_ref);
-    doors_unix_call(120, &c); /* ID3D12GraphicsCommandList::OMSetStencilRef */
+    doors_unix_call(128, &c); /* ID3D12GraphicsCommandList::OMSetStencilRef */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPipelineState(ID3D12GraphicsCommandList7 *This, ID3D12PipelineState *pipeline_state)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetPipelineState(ID3D12GraphicsCommandList7 *This, ID3D12PipelineState *pipeline_state)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pipeline_state);
-    doors_unix_call(121, &c); /* ID3D12GraphicsCommandList::SetPipelineState */
+    doors_unix_call(129, &c); /* ID3D12GraphicsCommandList::SetPipelineState */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResourceBarrier(ID3D12GraphicsCommandList7 *This, UINT barrier_count, const D3D12_RESOURCE_BARRIER *barriers)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ResourceBarrier(ID3D12GraphicsCommandList7 *This, UINT barrier_count, const D3D12_RESOURCE_BARRIER *barriers)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, barrier_count);
     DOORS_ARG(2, barriers);
-    doors_unix_call(122, &c); /* ID3D12GraphicsCommandList::ResourceBarrier */
+    doors_unix_call(130, &c); /* ID3D12GraphicsCommandList::ResourceBarrier */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ExecuteBundle(ID3D12GraphicsCommandList7 *This, ID3D12GraphicsCommandList *command_list)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ExecuteBundle(ID3D12GraphicsCommandList7 *This, ID3D12GraphicsCommandList *command_list)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, command_list);
-    doors_unix_call(123, &c); /* ID3D12GraphicsCommandList::ExecuteBundle */
+    doors_unix_call(131, &c); /* ID3D12GraphicsCommandList::ExecuteBundle */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetDescriptorHeaps(ID3D12GraphicsCommandList7 *This, UINT heap_count, ID3D12DescriptorHeap *const *heaps)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetDescriptorHeaps(ID3D12GraphicsCommandList7 *This, UINT heap_count, ID3D12DescriptorHeap *const *heaps)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, heap_count);
     DOORS_ARG(2, heaps);
-    doors_unix_call(124, &c); /* ID3D12GraphicsCommandList::SetDescriptorHeaps */
+    doors_unix_call(132, &c); /* ID3D12GraphicsCommandList::SetDescriptorHeaps */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRootSignature(ID3D12GraphicsCommandList7 *This, ID3D12RootSignature *root_signature)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRootSignature(ID3D12GraphicsCommandList7 *This, ID3D12RootSignature *root_signature)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_signature);
-    doors_unix_call(125, &c); /* ID3D12GraphicsCommandList::SetComputeRootSignature */
+    doors_unix_call(133, &c); /* ID3D12GraphicsCommandList::SetComputeRootSignature */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRootSignature(ID3D12GraphicsCommandList7 *This, ID3D12RootSignature *root_signature)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRootSignature(ID3D12GraphicsCommandList7 *This, ID3D12RootSignature *root_signature)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_signature);
-    doors_unix_call(126, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootSignature */
+    doors_unix_call(134, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootSignature */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRootDescriptorTable(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRootDescriptorTable(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, base_descriptor);
-    doors_unix_call(127, &c); /* ID3D12GraphicsCommandList::SetComputeRootDescriptorTable */
+    doors_unix_call(135, &c); /* ID3D12GraphicsCommandList::SetComputeRootDescriptorTable */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRootDescriptorTable(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRootDescriptorTable(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, base_descriptor);
-    doors_unix_call(128, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootDescriptorTable */
+    doors_unix_call(136, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootDescriptorTable */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRoot32BitConstant(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT data, UINT dst_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRoot32BitConstant(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT data, UINT dst_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, data);
     DOORS_ARG(3, dst_offset);
-    doors_unix_call(129, &c); /* ID3D12GraphicsCommandList::SetComputeRoot32BitConstant */
+    doors_unix_call(137, &c); /* ID3D12GraphicsCommandList::SetComputeRoot32BitConstant */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRoot32BitConstant(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT data, UINT dst_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRoot32BitConstant(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT data, UINT dst_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, data);
     DOORS_ARG(3, dst_offset);
-    doors_unix_call(130, &c); /* ID3D12GraphicsCommandList::SetGraphicsRoot32BitConstant */
+    doors_unix_call(138, &c); /* ID3D12GraphicsCommandList::SetGraphicsRoot32BitConstant */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRoot32BitConstants(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT constant_count, const void *data, UINT dst_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRoot32BitConstants(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT constant_count, const void *data, UINT dst_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1844,10 +1890,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRoot32B
     DOORS_ARG(2, constant_count);
     DOORS_ARG(3, data);
     DOORS_ARG(4, dst_offset);
-    doors_unix_call(131, &c); /* ID3D12GraphicsCommandList::SetComputeRoot32BitConstants */
+    doors_unix_call(139, &c); /* ID3D12GraphicsCommandList::SetComputeRoot32BitConstants */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRoot32BitConstants(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT constant_count, const void *data, UINT dst_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRoot32BitConstants(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, UINT constant_count, const void *data, UINT dst_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1855,92 +1901,92 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRoot32
     DOORS_ARG(2, constant_count);
     DOORS_ARG(3, data);
     DOORS_ARG(4, dst_offset);
-    doors_unix_call(132, &c); /* ID3D12GraphicsCommandList::SetGraphicsRoot32BitConstants */
+    doors_unix_call(140, &c); /* ID3D12GraphicsCommandList::SetGraphicsRoot32BitConstants */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRootConstantBufferView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRootConstantBufferView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(133, &c); /* ID3D12GraphicsCommandList::SetComputeRootConstantBufferView */
+    doors_unix_call(141, &c); /* ID3D12GraphicsCommandList::SetComputeRootConstantBufferView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRootConstantBufferView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRootConstantBufferView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(134, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootConstantBufferView */
+    doors_unix_call(142, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootConstantBufferView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRootShaderResourceView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRootShaderResourceView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(135, &c); /* ID3D12GraphicsCommandList::SetComputeRootShaderResourceView */
+    doors_unix_call(143, &c); /* ID3D12GraphicsCommandList::SetComputeRootShaderResourceView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRootShaderResourceView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRootShaderResourceView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(136, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootShaderResourceView */
+    doors_unix_call(144, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootShaderResourceView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetComputeRootUnorderedAccessView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetComputeRootUnorderedAccessView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(137, &c); /* ID3D12GraphicsCommandList::SetComputeRootUnorderedAccessView */
+    doors_unix_call(145, &c); /* ID3D12GraphicsCommandList::SetComputeRootUnorderedAccessView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetGraphicsRootUnorderedAccessView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetGraphicsRootUnorderedAccessView(ID3D12GraphicsCommandList7 *This, UINT root_parameter_index, D3D12_GPU_VIRTUAL_ADDRESS address)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, root_parameter_index);
     DOORS_ARG(2, address);
-    doors_unix_call(138, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootUnorderedAccessView */
+    doors_unix_call(146, &c); /* ID3D12GraphicsCommandList::SetGraphicsRootUnorderedAccessView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_IASetIndexBuffer(ID3D12GraphicsCommandList7 *This, const D3D12_INDEX_BUFFER_VIEW *view)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_IASetIndexBuffer(ID3D12GraphicsCommandList7 *This, const D3D12_INDEX_BUFFER_VIEW *view)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, view);
-    doors_unix_call(139, &c); /* ID3D12GraphicsCommandList::IASetIndexBuffer */
+    doors_unix_call(147, &c); /* ID3D12GraphicsCommandList::IASetIndexBuffer */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_IASetVertexBuffers(ID3D12GraphicsCommandList7 *This, UINT start_slot, UINT view_count, const D3D12_VERTEX_BUFFER_VIEW *views)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_IASetVertexBuffers(ID3D12GraphicsCommandList7 *This, UINT start_slot, UINT view_count, const D3D12_VERTEX_BUFFER_VIEW *views)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, start_slot);
     DOORS_ARG(2, view_count);
     DOORS_ARG(3, views);
-    doors_unix_call(140, &c); /* ID3D12GraphicsCommandList::IASetVertexBuffers */
+    doors_unix_call(148, &c); /* ID3D12GraphicsCommandList::IASetVertexBuffers */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SOSetTargets(ID3D12GraphicsCommandList7 *This, UINT start_slot, UINT view_count, const D3D12_STREAM_OUTPUT_BUFFER_VIEW *views)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SOSetTargets(ID3D12GraphicsCommandList7 *This, UINT start_slot, UINT view_count, const D3D12_STREAM_OUTPUT_BUFFER_VIEW *views)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, start_slot);
     DOORS_ARG(2, view_count);
     DOORS_ARG(3, views);
-    doors_unix_call(141, &c); /* ID3D12GraphicsCommandList::SOSetTargets */
+    doors_unix_call(149, &c); /* ID3D12GraphicsCommandList::SOSetTargets */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_OMSetRenderTargets(ID3D12GraphicsCommandList7 *This, UINT render_target_descriptor_count, const D3D12_CPU_DESCRIPTOR_HANDLE *render_target_descriptors, WINBOOL single_descriptor_handle, const D3D12_CPU_DESCRIPTOR_HANDLE *depth_stencil_descriptor)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_OMSetRenderTargets(ID3D12GraphicsCommandList7 *This, UINT render_target_descriptor_count, const D3D12_CPU_DESCRIPTOR_HANDLE *render_target_descriptors, WINBOOL single_descriptor_handle, const D3D12_CPU_DESCRIPTOR_HANDLE *depth_stencil_descriptor)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1948,10 +1994,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_OMSetRenderTarget
     DOORS_ARG(2, render_target_descriptors);
     DOORS_ARG(3, single_descriptor_handle);
     DOORS_ARG(4, depth_stencil_descriptor);
-    doors_unix_call(142, &c); /* ID3D12GraphicsCommandList::OMSetRenderTargets */
+    doors_unix_call(150, &c); /* ID3D12GraphicsCommandList::OMSetRenderTargets */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearDepthStencilView(ID3D12GraphicsCommandList7 *This, D3D12_CPU_DESCRIPTOR_HANDLE dsv, D3D12_CLEAR_FLAGS flags, FLOAT depth, UINT8 stencil, UINT rect_count, const D3D12_RECT *rects)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ClearDepthStencilView(ID3D12GraphicsCommandList7 *This, D3D12_CPU_DESCRIPTOR_HANDLE dsv, D3D12_CLEAR_FLAGS flags, FLOAT depth, UINT8 stencil, UINT rect_count, const D3D12_RECT *rects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1961,10 +2007,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearDepthStencil
     DOORS_ARG(4, stencil);
     DOORS_ARG(5, rect_count);
     DOORS_ARG(6, rects);
-    doors_unix_call(143, &c); /* ID3D12GraphicsCommandList::ClearDepthStencilView */
+    doors_unix_call(151, &c); /* ID3D12GraphicsCommandList::ClearDepthStencilView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearRenderTargetView(ID3D12GraphicsCommandList7 *This, D3D12_CPU_DESCRIPTOR_HANDLE rtv, const FLOAT color[4], UINT rect_count, const D3D12_RECT *rects)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ClearRenderTargetView(ID3D12GraphicsCommandList7 *This, D3D12_CPU_DESCRIPTOR_HANDLE rtv, const FLOAT color[4], UINT rect_count, const D3D12_RECT *rects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1972,10 +2018,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearRenderTarget
     DOORS_ARG(2, color);
     DOORS_ARG(3, rect_count);
     DOORS_ARG(4, rects);
-    doors_unix_call(144, &c); /* ID3D12GraphicsCommandList::ClearRenderTargetView */
+    doors_unix_call(152, &c); /* ID3D12GraphicsCommandList::ClearRenderTargetView */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearUnorderedAccessViewUint(ID3D12GraphicsCommandList7 *This, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, ID3D12Resource *resource, const UINT values[4], UINT rect_count, const D3D12_RECT *rects)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ClearUnorderedAccessViewUint(ID3D12GraphicsCommandList7 *This, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, ID3D12Resource *resource, const UINT values[4], UINT rect_count, const D3D12_RECT *rects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1985,10 +2031,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearUnorderedAcc
     DOORS_ARG(4, values);
     DOORS_ARG(5, rect_count);
     DOORS_ARG(6, rects);
-    doors_unix_call(145, &c); /* ID3D12GraphicsCommandList::ClearUnorderedAccessViewUint */
+    doors_unix_call(153, &c); /* ID3D12GraphicsCommandList::ClearUnorderedAccessViewUint */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearUnorderedAccessViewFloat(ID3D12GraphicsCommandList7 *This, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, ID3D12Resource *resource, const float values[4], UINT rect_count, const D3D12_RECT *rects)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ClearUnorderedAccessViewFloat(ID3D12GraphicsCommandList7 *This, D3D12_GPU_DESCRIPTOR_HANDLE gpu_handle, D3D12_CPU_DESCRIPTOR_HANDLE cpu_handle, ID3D12Resource *resource, const float values[4], UINT rect_count, const D3D12_RECT *rects)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -1998,39 +2044,39 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ClearUnorderedAcc
     DOORS_ARG(4, values);
     DOORS_ARG(5, rect_count);
     DOORS_ARG(6, rects);
-    doors_unix_call(146, &c); /* ID3D12GraphicsCommandList::ClearUnorderedAccessViewFloat */
+    doors_unix_call(154, &c); /* ID3D12GraphicsCommandList::ClearUnorderedAccessViewFloat */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DiscardResource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *resource, const D3D12_DISCARD_REGION *region)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_DiscardResource(ID3D12GraphicsCommandList7 *This, ID3D12Resource *resource, const D3D12_DISCARD_REGION *region)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, resource);
     DOORS_ARG(2, region);
-    doors_unix_call(147, &c); /* ID3D12GraphicsCommandList::DiscardResource */
+    doors_unix_call(155, &c); /* ID3D12GraphicsCommandList::DiscardResource */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_BeginQuery(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT index)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_BeginQuery(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT index)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, heap);
     DOORS_ARG(2, type);
     DOORS_ARG(3, index);
-    doors_unix_call(148, &c); /* ID3D12GraphicsCommandList::BeginQuery */
+    doors_unix_call(156, &c); /* ID3D12GraphicsCommandList::BeginQuery */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_EndQuery(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT index)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_EndQuery(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT index)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, heap);
     DOORS_ARG(2, type);
     DOORS_ARG(3, index);
-    doors_unix_call(149, &c); /* ID3D12GraphicsCommandList::EndQuery */
+    doors_unix_call(157, &c); /* ID3D12GraphicsCommandList::EndQuery */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveQueryData(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT start_index, UINT query_count, ID3D12Resource *dst_buffer, UINT64 aligned_dst_buffer_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ResolveQueryData(ID3D12GraphicsCommandList7 *This, ID3D12QueryHeap *heap, D3D12_QUERY_TYPE type, UINT start_index, UINT query_count, ID3D12Resource *dst_buffer, UINT64 aligned_dst_buffer_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2040,47 +2086,47 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveQueryData(
     DOORS_ARG(4, query_count);
     DOORS_ARG(5, dst_buffer);
     DOORS_ARG(6, aligned_dst_buffer_offset);
-    doors_unix_call(150, &c); /* ID3D12GraphicsCommandList::ResolveQueryData */
+    doors_unix_call(158, &c); /* ID3D12GraphicsCommandList::ResolveQueryData */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPredication(ID3D12GraphicsCommandList7 *This, ID3D12Resource *buffer, UINT64 aligned_buffer_offset, D3D12_PREDICATION_OP operation)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetPredication(ID3D12GraphicsCommandList7 *This, ID3D12Resource *buffer, UINT64 aligned_buffer_offset, D3D12_PREDICATION_OP operation)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, buffer);
     DOORS_ARG(2, aligned_buffer_offset);
     DOORS_ARG(3, operation);
-    doors_unix_call(151, &c); /* ID3D12GraphicsCommandList::SetPredication */
+    doors_unix_call(159, &c); /* ID3D12GraphicsCommandList::SetPredication */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetMarker(ID3D12GraphicsCommandList7 *This, UINT metadata, const void *data, UINT size)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetMarker(ID3D12GraphicsCommandList7 *This, UINT metadata, const void *data, UINT size)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, metadata);
     DOORS_ARG(2, data);
     DOORS_ARG(3, size);
-    doors_unix_call(152, &c); /* ID3D12GraphicsCommandList::SetMarker */
+    doors_unix_call(160, &c); /* ID3D12GraphicsCommandList::SetMarker */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_BeginEvent(ID3D12GraphicsCommandList7 *This, UINT metadata, const void *data, UINT size)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_BeginEvent(ID3D12GraphicsCommandList7 *This, UINT metadata, const void *data, UINT size)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, metadata);
     DOORS_ARG(2, data);
     DOORS_ARG(3, size);
-    doors_unix_call(153, &c); /* ID3D12GraphicsCommandList::BeginEvent */
+    doors_unix_call(161, &c); /* ID3D12GraphicsCommandList::BeginEvent */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_EndEvent(ID3D12GraphicsCommandList7 *This)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_EndEvent(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(154, &c); /* ID3D12GraphicsCommandList::EndEvent */
+    doors_unix_call(162, &c); /* ID3D12GraphicsCommandList::EndEvent */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ExecuteIndirect(ID3D12GraphicsCommandList7 *This, ID3D12CommandSignature *command_signature, UINT max_command_count, ID3D12Resource *arg_buffer, UINT64 arg_buffer_offset, ID3D12Resource *count_buffer, UINT64 count_buffer_offset)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ExecuteIndirect(ID3D12GraphicsCommandList7 *This, ID3D12CommandSignature *command_signature, UINT max_command_count, ID3D12Resource *arg_buffer, UINT64 arg_buffer_offset, ID3D12Resource *count_buffer, UINT64 count_buffer_offset)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2090,10 +2136,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ExecuteIndirect(I
     DOORS_ARG(4, arg_buffer_offset);
     DOORS_ARG(5, count_buffer);
     DOORS_ARG(6, count_buffer_offset);
-    doors_unix_call(155, &c); /* ID3D12GraphicsCommandList::ExecuteIndirect */
+    doors_unix_call(163, &c); /* ID3D12GraphicsCommandList::ExecuteIndirect */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AtomicCopyBufferUINT(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT dependent_resource_count, ID3D12Resource *const *dependent_resources, const D3D12_SUBRESOURCE_RANGE_UINT64 *dependent_sub_resource_ranges)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_AtomicCopyBufferUINT(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT dependent_resource_count, ID3D12Resource *const *dependent_resources, const D3D12_SUBRESOURCE_RANGE_UINT64 *dependent_sub_resource_ranges)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2104,10 +2150,10 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AtomicCopyBufferU
     DOORS_ARG(5, dependent_resource_count);
     DOORS_ARG(6, dependent_resources);
     DOORS_ARG(7, dependent_sub_resource_ranges);
-    doors_unix_call(156, &c); /* ID3D12GraphicsCommandList1::AtomicCopyBufferUINT */
+    doors_unix_call(164, &c); /* ID3D12GraphicsCommandList1::AtomicCopyBufferUINT */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AtomicCopyBufferUINT64(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT dependent_resource_count, ID3D12Resource *const *dependent_resources, const D3D12_SUBRESOURCE_RANGE_UINT64 *dependent_sub_resource_ranges)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_AtomicCopyBufferUINT64(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_buffer, UINT64 dst_offset, ID3D12Resource *src_buffer, UINT64 src_offset, UINT dependent_resource_count, ID3D12Resource *const *dependent_resources, const D3D12_SUBRESOURCE_RANGE_UINT64 *dependent_sub_resource_ranges)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2118,29 +2164,29 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_AtomicCopyBufferU
     DOORS_ARG(5, dependent_resource_count);
     DOORS_ARG(6, dependent_resources);
     DOORS_ARG(7, dependent_sub_resource_ranges);
-    doors_unix_call(157, &c); /* ID3D12GraphicsCommandList1::AtomicCopyBufferUINT64 */
+    doors_unix_call(165, &c); /* ID3D12GraphicsCommandList1::AtomicCopyBufferUINT64 */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_OMSetDepthBounds(ID3D12GraphicsCommandList7 *This, FLOAT min, FLOAT max)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_OMSetDepthBounds(ID3D12GraphicsCommandList7 *This, FLOAT min, FLOAT max)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, min);
     DOORS_ARG(2, max);
-    doors_unix_call(158, &c); /* ID3D12GraphicsCommandList1::OMSetDepthBounds */
+    doors_unix_call(166, &c); /* ID3D12GraphicsCommandList1::OMSetDepthBounds */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetSamplePositions(ID3D12GraphicsCommandList7 *This, UINT sample_count, UINT pixel_count, D3D12_SAMPLE_POSITION *sample_positions)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetSamplePositions(ID3D12GraphicsCommandList7 *This, UINT sample_count, UINT pixel_count, D3D12_SAMPLE_POSITION *sample_positions)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, sample_count);
     DOORS_ARG(2, pixel_count);
     DOORS_ARG(3, sample_positions);
-    doors_unix_call(159, &c); /* ID3D12GraphicsCommandList1::SetSamplePositions */
+    doors_unix_call(167, &c); /* ID3D12GraphicsCommandList1::SetSamplePositions */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveSubresourceRegion(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, UINT dst_sub_resource_idx, UINT dst_x, UINT dst_y, ID3D12Resource *src_resource, UINT src_sub_resource_idx, D3D12_RECT *src_rect, DXGI_FORMAT format, D3D12_RESOLVE_MODE mode)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ResolveSubresourceRegion(ID3D12GraphicsCommandList7 *This, ID3D12Resource *dst_resource, UINT dst_sub_resource_idx, UINT dst_x, UINT dst_y, ID3D12Resource *src_resource, UINT src_sub_resource_idx, D3D12_RECT *src_rect, DXGI_FORMAT format, D3D12_RESOLVE_MODE mode)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2153,36 +2199,36 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ResolveSubresourc
     DOORS_ARG(7, src_rect);
     DOORS_ARG(8, format);
     DOORS_ARG(9, mode);
-    doors_unix_call(160, &c); /* ID3D12GraphicsCommandList1::ResolveSubresourceRegion */
+    doors_unix_call(168, &c); /* ID3D12GraphicsCommandList1::ResolveSubresourceRegion */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetViewInstanceMask(ID3D12GraphicsCommandList7 *This, UINT mask)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetViewInstanceMask(ID3D12GraphicsCommandList7 *This, UINT mask)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, mask);
-    doors_unix_call(161, &c); /* ID3D12GraphicsCommandList1::SetViewInstanceMask */
+    doors_unix_call(169, &c); /* ID3D12GraphicsCommandList1::SetViewInstanceMask */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_WriteBufferImmediate(ID3D12GraphicsCommandList7 *This, UINT count, const D3D12_WRITEBUFFERIMMEDIATE_PARAMETER *parameters, const D3D12_WRITEBUFFERIMMEDIATE_MODE *modes)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_WriteBufferImmediate(ID3D12GraphicsCommandList7 *This, UINT count, const D3D12_WRITEBUFFERIMMEDIATE_PARAMETER *parameters, const D3D12_WRITEBUFFERIMMEDIATE_MODE *modes)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, count);
     DOORS_ARG(2, parameters);
     DOORS_ARG(3, modes);
-    doors_unix_call(162, &c); /* ID3D12GraphicsCommandList2::WriteBufferImmediate */
+    doors_unix_call(170, &c); /* ID3D12GraphicsCommandList2::WriteBufferImmediate */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetProtectedResourceSession(ID3D12GraphicsCommandList7 *This, ID3D12ProtectedResourceSession *protected_resource_session)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetProtectedResourceSession(ID3D12GraphicsCommandList7 *This, ID3D12ProtectedResourceSession *protected_resource_session)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, protected_resource_session);
-    doors_unix_call(163, &c); /* ID3D12GraphicsCommandList3::SetProtectedResourceSession */
+    doors_unix_call(171, &c); /* ID3D12GraphicsCommandList3::SetProtectedResourceSession */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_BeginRenderPass(ID3D12GraphicsCommandList7 *This, UINT render_targets_count, const D3D12_RENDER_PASS_RENDER_TARGET_DESC *render_targets, const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *depth_stencil, D3D12_RENDER_PASS_FLAGS flags)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_BeginRenderPass(ID3D12GraphicsCommandList7 *This, UINT render_targets_count, const D3D12_RENDER_PASS_RENDER_TARGET_DESC *render_targets, const D3D12_RENDER_PASS_DEPTH_STENCIL_DESC *depth_stencil, D3D12_RENDER_PASS_FLAGS flags)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
@@ -2190,200 +2236,239 @@ static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_BeginRenderPass(I
     DOORS_ARG(2, render_targets);
     DOORS_ARG(3, depth_stencil);
     DOORS_ARG(4, flags);
-    doors_unix_call(164, &c); /* ID3D12GraphicsCommandList4::BeginRenderPass */
+    doors_unix_call(172, &c); /* ID3D12GraphicsCommandList4::BeginRenderPass */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_EndRenderPass(ID3D12GraphicsCommandList7 *This)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_EndRenderPass(ID3D12GraphicsCommandList7 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(165, &c); /* ID3D12GraphicsCommandList4::EndRenderPass */
+    doors_unix_call(173, &c); /* ID3D12GraphicsCommandList4::EndRenderPass */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_InitializeMetaCommand(ID3D12GraphicsCommandList7 *This, ID3D12MetaCommand *meta_command, const void *initialization_parameters_data, SIZE_T initialization_parameters_data_size_in_bytes)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_InitializeMetaCommand(ID3D12GraphicsCommandList7 *This, ID3D12MetaCommand *meta_command, const void *initialization_parameters_data, SIZE_T initialization_parameters_data_size_in_bytes)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, meta_command);
     DOORS_ARG(2, initialization_parameters_data);
     DOORS_ARG(3, initialization_parameters_data_size_in_bytes);
-    doors_unix_call(166, &c); /* ID3D12GraphicsCommandList4::InitializeMetaCommand */
+    doors_unix_call(174, &c); /* ID3D12GraphicsCommandList4::InitializeMetaCommand */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_ExecuteMetaCommand(ID3D12GraphicsCommandList7 *This, ID3D12MetaCommand *meta_command, const void *execution_parameters_data, SIZE_T execution_parameters_data_size_in_bytes)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_ExecuteMetaCommand(ID3D12GraphicsCommandList7 *This, ID3D12MetaCommand *meta_command, const void *execution_parameters_data, SIZE_T execution_parameters_data_size_in_bytes)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, meta_command);
     DOORS_ARG(2, execution_parameters_data);
     DOORS_ARG(3, execution_parameters_data_size_in_bytes);
-    doors_unix_call(167, &c); /* ID3D12GraphicsCommandList4::ExecuteMetaCommand */
+    doors_unix_call(175, &c); /* ID3D12GraphicsCommandList4::ExecuteMetaCommand */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_BuildRaytracingAccelerationStructure(ID3D12GraphicsCommandList7 *This, const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC *desc, UINT postbuild_info_descs_count, const D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC *postbuild_info_descs)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_BuildRaytracingAccelerationStructure(ID3D12GraphicsCommandList7 *This, const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC *desc, UINT postbuild_info_descs_count, const D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC *postbuild_info_descs)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, desc);
     DOORS_ARG(2, postbuild_info_descs_count);
     DOORS_ARG(3, postbuild_info_descs);
-    doors_unix_call(168, &c); /* ID3D12GraphicsCommandList4::BuildRaytracingAccelerationStructure */
+    doors_unix_call(176, &c); /* ID3D12GraphicsCommandList4::BuildRaytracingAccelerationStructure */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_EmitRaytracingAccelerationStructurePostbuildInfo(ID3D12GraphicsCommandList7 *This, const D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC *desc, UINT src_acceleration_structures_count, const D3D12_GPU_VIRTUAL_ADDRESS *src_acceleration_structure_data)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_EmitRaytracingAccelerationStructurePostbuildInfo(ID3D12GraphicsCommandList7 *This, const D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC *desc, UINT src_acceleration_structures_count, const D3D12_GPU_VIRTUAL_ADDRESS *src_acceleration_structure_data)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, desc);
     DOORS_ARG(2, src_acceleration_structures_count);
     DOORS_ARG(3, src_acceleration_structure_data);
-    doors_unix_call(169, &c); /* ID3D12GraphicsCommandList4::EmitRaytracingAccelerationStructurePostbuildInfo */
+    doors_unix_call(177, &c); /* ID3D12GraphicsCommandList4::EmitRaytracingAccelerationStructurePostbuildInfo */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_CopyRaytracingAccelerationStructure(ID3D12GraphicsCommandList7 *This, D3D12_GPU_VIRTUAL_ADDRESS dst_acceleration_structure_data, D3D12_GPU_VIRTUAL_ADDRESS src_acceleration_structure_data, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE mode)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_CopyRaytracingAccelerationStructure(ID3D12GraphicsCommandList7 *This, D3D12_GPU_VIRTUAL_ADDRESS dst_acceleration_structure_data, D3D12_GPU_VIRTUAL_ADDRESS src_acceleration_structure_data, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE mode)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, dst_acceleration_structure_data);
     DOORS_ARG(2, src_acceleration_structure_data);
     DOORS_ARG(3, mode);
-    doors_unix_call(170, &c); /* ID3D12GraphicsCommandList4::CopyRaytracingAccelerationStructure */
+    doors_unix_call(178, &c); /* ID3D12GraphicsCommandList4::CopyRaytracingAccelerationStructure */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_SetPipelineState1(ID3D12GraphicsCommandList7 *This, ID3D12StateObject *state_object)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_SetPipelineState1(ID3D12GraphicsCommandList7 *This, ID3D12StateObject *state_object)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, state_object);
-    doors_unix_call(171, &c); /* ID3D12GraphicsCommandList4::SetPipelineState1 */
+    doors_unix_call(179, &c); /* ID3D12GraphicsCommandList4::SetPipelineState1 */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DispatchRays(ID3D12GraphicsCommandList7 *This, const D3D12_DISPATCH_RAYS_DESC *desc)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_DispatchRays(ID3D12GraphicsCommandList7 *This, const D3D12_DISPATCH_RAYS_DESC *desc)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, desc);
-    doors_unix_call(172, &c); /* ID3D12GraphicsCommandList4::DispatchRays */
+    doors_unix_call(180, &c); /* ID3D12GraphicsCommandList4::DispatchRays */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_RSSetShadingRate(ID3D12GraphicsCommandList7 *This, D3D12_SHADING_RATE base_shading_rate, const D3D12_SHADING_RATE_COMBINER *combiners)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_RSSetShadingRate(ID3D12GraphicsCommandList7 *This, D3D12_SHADING_RATE base_shading_rate, const D3D12_SHADING_RATE_COMBINER *combiners)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, base_shading_rate);
     DOORS_ARG(2, combiners);
-    doors_unix_call(173, &c); /* ID3D12GraphicsCommandList5::RSSetShadingRate */
+    doors_unix_call(181, &c); /* ID3D12GraphicsCommandList5::RSSetShadingRate */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_RSSetShadingRateImage(ID3D12GraphicsCommandList7 *This, ID3D12Resource *shading_rate_image)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_RSSetShadingRateImage(ID3D12GraphicsCommandList7 *This, ID3D12Resource *shading_rate_image)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, shading_rate_image);
-    doors_unix_call(174, &c); /* ID3D12GraphicsCommandList5::RSSetShadingRateImage */
+    doors_unix_call(182, &c); /* ID3D12GraphicsCommandList5::RSSetShadingRateImage */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_DispatchMesh(ID3D12GraphicsCommandList7 *This, UINT thread_group_count_x, UINT thread_group_count_y, UINT thread_group_count_z)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_DispatchMesh(ID3D12GraphicsCommandList7 *This, UINT thread_group_count_x, UINT thread_group_count_y, UINT thread_group_count_z)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, thread_group_count_x);
     DOORS_ARG(2, thread_group_count_y);
     DOORS_ARG(3, thread_group_count_z);
-    doors_unix_call(175, &c); /* ID3D12GraphicsCommandList6::DispatchMesh */
+    doors_unix_call(183, &c); /* ID3D12GraphicsCommandList6::DispatchMesh */
 }
 
-static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList7_Barrier(ID3D12GraphicsCommandList7 *This, UINT32 barrier_groups_count, const D3D12_BARRIER_GROUP *barrier_groups)
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_Barrier(ID3D12GraphicsCommandList7 *This, UINT32 barrier_groups_count, const D3D12_BARRIER_GROUP *barrier_groups)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, barrier_groups_count);
     DOORS_ARG(2, barrier_groups);
-    doors_unix_call(176, &c); /* ID3D12GraphicsCommandList7::Barrier */
+    doors_unix_call(184, &c); /* ID3D12GraphicsCommandList7::Barrier */
 }
 
-static const ID3D12GraphicsCommandList7Vtbl ID3D12GraphicsCommandList7_vtbl = {
-    doors_ID3D12GraphicsCommandList7_QueryInterface,
-    doors_ID3D12GraphicsCommandList7_AddRef,
-    doors_ID3D12GraphicsCommandList7_Release,
-    doors_ID3D12GraphicsCommandList7_GetPrivateData,
-    doors_ID3D12GraphicsCommandList7_SetPrivateData,
-    doors_ID3D12GraphicsCommandList7_SetPrivateDataInterface,
-    doors_ID3D12GraphicsCommandList7_SetName,
-    doors_ID3D12GraphicsCommandList7_GetDevice,
-    doors_ID3D12GraphicsCommandList7_GetType,
-    doors_ID3D12GraphicsCommandList7_Close,
-    doors_ID3D12GraphicsCommandList7_Reset,
-    doors_ID3D12GraphicsCommandList7_ClearState,
-    doors_ID3D12GraphicsCommandList7_DrawInstanced,
-    doors_ID3D12GraphicsCommandList7_DrawIndexedInstanced,
-    doors_ID3D12GraphicsCommandList7_Dispatch,
-    doors_ID3D12GraphicsCommandList7_CopyBufferRegion,
-    doors_ID3D12GraphicsCommandList7_CopyTextureRegion,
-    doors_ID3D12GraphicsCommandList7_CopyResource,
-    doors_ID3D12GraphicsCommandList7_CopyTiles,
-    doors_ID3D12GraphicsCommandList7_ResolveSubresource,
-    doors_ID3D12GraphicsCommandList7_IASetPrimitiveTopology,
-    doors_ID3D12GraphicsCommandList7_RSSetViewports,
-    doors_ID3D12GraphicsCommandList7_RSSetScissorRects,
-    doors_ID3D12GraphicsCommandList7_OMSetBlendFactor,
-    doors_ID3D12GraphicsCommandList7_OMSetStencilRef,
-    doors_ID3D12GraphicsCommandList7_SetPipelineState,
-    doors_ID3D12GraphicsCommandList7_ResourceBarrier,
-    doors_ID3D12GraphicsCommandList7_ExecuteBundle,
-    doors_ID3D12GraphicsCommandList7_SetDescriptorHeaps,
-    doors_ID3D12GraphicsCommandList7_SetComputeRootSignature,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRootSignature,
-    doors_ID3D12GraphicsCommandList7_SetComputeRootDescriptorTable,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRootDescriptorTable,
-    doors_ID3D12GraphicsCommandList7_SetComputeRoot32BitConstant,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRoot32BitConstant,
-    doors_ID3D12GraphicsCommandList7_SetComputeRoot32BitConstants,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRoot32BitConstants,
-    doors_ID3D12GraphicsCommandList7_SetComputeRootConstantBufferView,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRootConstantBufferView,
-    doors_ID3D12GraphicsCommandList7_SetComputeRootShaderResourceView,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRootShaderResourceView,
-    doors_ID3D12GraphicsCommandList7_SetComputeRootUnorderedAccessView,
-    doors_ID3D12GraphicsCommandList7_SetGraphicsRootUnorderedAccessView,
-    doors_ID3D12GraphicsCommandList7_IASetIndexBuffer,
-    doors_ID3D12GraphicsCommandList7_IASetVertexBuffers,
-    doors_ID3D12GraphicsCommandList7_SOSetTargets,
-    doors_ID3D12GraphicsCommandList7_OMSetRenderTargets,
-    doors_ID3D12GraphicsCommandList7_ClearDepthStencilView,
-    doors_ID3D12GraphicsCommandList7_ClearRenderTargetView,
-    doors_ID3D12GraphicsCommandList7_ClearUnorderedAccessViewUint,
-    doors_ID3D12GraphicsCommandList7_ClearUnorderedAccessViewFloat,
-    doors_ID3D12GraphicsCommandList7_DiscardResource,
-    doors_ID3D12GraphicsCommandList7_BeginQuery,
-    doors_ID3D12GraphicsCommandList7_EndQuery,
-    doors_ID3D12GraphicsCommandList7_ResolveQueryData,
-    doors_ID3D12GraphicsCommandList7_SetPredication,
-    doors_ID3D12GraphicsCommandList7_SetMarker,
-    doors_ID3D12GraphicsCommandList7_BeginEvent,
-    doors_ID3D12GraphicsCommandList7_EndEvent,
-    doors_ID3D12GraphicsCommandList7_ExecuteIndirect,
-    doors_ID3D12GraphicsCommandList7_AtomicCopyBufferUINT,
-    doors_ID3D12GraphicsCommandList7_AtomicCopyBufferUINT64,
-    doors_ID3D12GraphicsCommandList7_OMSetDepthBounds,
-    doors_ID3D12GraphicsCommandList7_SetSamplePositions,
-    doors_ID3D12GraphicsCommandList7_ResolveSubresourceRegion,
-    doors_ID3D12GraphicsCommandList7_SetViewInstanceMask,
-    doors_ID3D12GraphicsCommandList7_WriteBufferImmediate,
-    doors_ID3D12GraphicsCommandList7_SetProtectedResourceSession,
-    doors_ID3D12GraphicsCommandList7_BeginRenderPass,
-    doors_ID3D12GraphicsCommandList7_EndRenderPass,
-    doors_ID3D12GraphicsCommandList7_InitializeMetaCommand,
-    doors_ID3D12GraphicsCommandList7_ExecuteMetaCommand,
-    doors_ID3D12GraphicsCommandList7_BuildRaytracingAccelerationStructure,
-    doors_ID3D12GraphicsCommandList7_EmitRaytracingAccelerationStructurePostbuildInfo,
-    doors_ID3D12GraphicsCommandList7_CopyRaytracingAccelerationStructure,
-    doors_ID3D12GraphicsCommandList7_SetPipelineState1,
-    doors_ID3D12GraphicsCommandList7_DispatchRays,
-    doors_ID3D12GraphicsCommandList7_RSSetShadingRate,
-    doors_ID3D12GraphicsCommandList7_RSSetShadingRateImage,
-    doors_ID3D12GraphicsCommandList7_DispatchMesh,
-    doors_ID3D12GraphicsCommandList7_Barrier,
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_OMSetFrontAndBackStencilRef(ID3D12GraphicsCommandList7 *This, UINT front, UINT back)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, front);
+    DOORS_ARG(2, back);
+    doors_unix_call(185, &c); /* ID3D12GraphicsCommandList8::OMSetFrontAndBackStencilRef */
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_RSSetDepthBias(ID3D12GraphicsCommandList7 *This, FLOAT bias, FLOAT clamp, FLOAT slope_scaled)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, bias);
+    DOORS_ARG(2, clamp);
+    DOORS_ARG(3, slope_scaled);
+    doors_unix_call(186, &c); /* ID3D12GraphicsCommandList9::RSSetDepthBias */
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12GraphicsCommandList9_IASetIndexBufferStripCutValue(ID3D12GraphicsCommandList7 *This, UINT value)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, value);
+    doors_unix_call(187, &c); /* ID3D12GraphicsCommandList9::IASetIndexBufferStripCutValue */
+}
+
+struct ID3D12GraphicsCommandList9_vtbl_type
+{
+    ID3D12GraphicsCommandList7Vtbl base;
+    void (STDMETHODCALLTYPE *OMSetFrontAndBackStencilRef)(ID3D12GraphicsCommandList7 *This, UINT front, UINT back);
+    void (STDMETHODCALLTYPE *RSSetDepthBias)(ID3D12GraphicsCommandList7 *This, FLOAT bias, FLOAT clamp, FLOAT slope_scaled);
+    void (STDMETHODCALLTYPE *IASetIndexBufferStripCutValue)(ID3D12GraphicsCommandList7 *This, UINT value);
+};
+static const struct ID3D12GraphicsCommandList9_vtbl_type ID3D12GraphicsCommandList9_vtbl = {
+    {
+    doors_ID3D12GraphicsCommandList9_QueryInterface,
+    doors_ID3D12GraphicsCommandList9_AddRef,
+    doors_ID3D12GraphicsCommandList9_Release,
+    doors_ID3D12GraphicsCommandList9_GetPrivateData,
+    doors_ID3D12GraphicsCommandList9_SetPrivateData,
+    doors_ID3D12GraphicsCommandList9_SetPrivateDataInterface,
+    doors_ID3D12GraphicsCommandList9_SetName,
+    doors_ID3D12GraphicsCommandList9_GetDevice,
+    doors_ID3D12GraphicsCommandList9_GetType,
+    doors_ID3D12GraphicsCommandList9_Close,
+    doors_ID3D12GraphicsCommandList9_Reset,
+    doors_ID3D12GraphicsCommandList9_ClearState,
+    doors_ID3D12GraphicsCommandList9_DrawInstanced,
+    doors_ID3D12GraphicsCommandList9_DrawIndexedInstanced,
+    doors_ID3D12GraphicsCommandList9_Dispatch,
+    doors_ID3D12GraphicsCommandList9_CopyBufferRegion,
+    doors_ID3D12GraphicsCommandList9_CopyTextureRegion,
+    doors_ID3D12GraphicsCommandList9_CopyResource,
+    doors_ID3D12GraphicsCommandList9_CopyTiles,
+    doors_ID3D12GraphicsCommandList9_ResolveSubresource,
+    doors_ID3D12GraphicsCommandList9_IASetPrimitiveTopology,
+    doors_ID3D12GraphicsCommandList9_RSSetViewports,
+    doors_ID3D12GraphicsCommandList9_RSSetScissorRects,
+    doors_ID3D12GraphicsCommandList9_OMSetBlendFactor,
+    doors_ID3D12GraphicsCommandList9_OMSetStencilRef,
+    doors_ID3D12GraphicsCommandList9_SetPipelineState,
+    doors_ID3D12GraphicsCommandList9_ResourceBarrier,
+    doors_ID3D12GraphicsCommandList9_ExecuteBundle,
+    doors_ID3D12GraphicsCommandList9_SetDescriptorHeaps,
+    doors_ID3D12GraphicsCommandList9_SetComputeRootSignature,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRootSignature,
+    doors_ID3D12GraphicsCommandList9_SetComputeRootDescriptorTable,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRootDescriptorTable,
+    doors_ID3D12GraphicsCommandList9_SetComputeRoot32BitConstant,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRoot32BitConstant,
+    doors_ID3D12GraphicsCommandList9_SetComputeRoot32BitConstants,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRoot32BitConstants,
+    doors_ID3D12GraphicsCommandList9_SetComputeRootConstantBufferView,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRootConstantBufferView,
+    doors_ID3D12GraphicsCommandList9_SetComputeRootShaderResourceView,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRootShaderResourceView,
+    doors_ID3D12GraphicsCommandList9_SetComputeRootUnorderedAccessView,
+    doors_ID3D12GraphicsCommandList9_SetGraphicsRootUnorderedAccessView,
+    doors_ID3D12GraphicsCommandList9_IASetIndexBuffer,
+    doors_ID3D12GraphicsCommandList9_IASetVertexBuffers,
+    doors_ID3D12GraphicsCommandList9_SOSetTargets,
+    doors_ID3D12GraphicsCommandList9_OMSetRenderTargets,
+    doors_ID3D12GraphicsCommandList9_ClearDepthStencilView,
+    doors_ID3D12GraphicsCommandList9_ClearRenderTargetView,
+    doors_ID3D12GraphicsCommandList9_ClearUnorderedAccessViewUint,
+    doors_ID3D12GraphicsCommandList9_ClearUnorderedAccessViewFloat,
+    doors_ID3D12GraphicsCommandList9_DiscardResource,
+    doors_ID3D12GraphicsCommandList9_BeginQuery,
+    doors_ID3D12GraphicsCommandList9_EndQuery,
+    doors_ID3D12GraphicsCommandList9_ResolveQueryData,
+    doors_ID3D12GraphicsCommandList9_SetPredication,
+    doors_ID3D12GraphicsCommandList9_SetMarker,
+    doors_ID3D12GraphicsCommandList9_BeginEvent,
+    doors_ID3D12GraphicsCommandList9_EndEvent,
+    doors_ID3D12GraphicsCommandList9_ExecuteIndirect,
+    doors_ID3D12GraphicsCommandList9_AtomicCopyBufferUINT,
+    doors_ID3D12GraphicsCommandList9_AtomicCopyBufferUINT64,
+    doors_ID3D12GraphicsCommandList9_OMSetDepthBounds,
+    doors_ID3D12GraphicsCommandList9_SetSamplePositions,
+    doors_ID3D12GraphicsCommandList9_ResolveSubresourceRegion,
+    doors_ID3D12GraphicsCommandList9_SetViewInstanceMask,
+    doors_ID3D12GraphicsCommandList9_WriteBufferImmediate,
+    doors_ID3D12GraphicsCommandList9_SetProtectedResourceSession,
+    doors_ID3D12GraphicsCommandList9_BeginRenderPass,
+    doors_ID3D12GraphicsCommandList9_EndRenderPass,
+    doors_ID3D12GraphicsCommandList9_InitializeMetaCommand,
+    doors_ID3D12GraphicsCommandList9_ExecuteMetaCommand,
+    doors_ID3D12GraphicsCommandList9_BuildRaytracingAccelerationStructure,
+    doors_ID3D12GraphicsCommandList9_EmitRaytracingAccelerationStructurePostbuildInfo,
+    doors_ID3D12GraphicsCommandList9_CopyRaytracingAccelerationStructure,
+    doors_ID3D12GraphicsCommandList9_SetPipelineState1,
+    doors_ID3D12GraphicsCommandList9_DispatchRays,
+    doors_ID3D12GraphicsCommandList9_RSSetShadingRate,
+    doors_ID3D12GraphicsCommandList9_RSSetShadingRateImage,
+    doors_ID3D12GraphicsCommandList9_DispatchMesh,
+    doors_ID3D12GraphicsCommandList9_Barrier,
+    },
+    doors_ID3D12GraphicsCommandList9_OMSetFrontAndBackStencilRef,
+    doors_ID3D12GraphicsCommandList9_RSSetDepthBias,
+    doors_ID3D12GraphicsCommandList9_IASetIndexBufferStripCutValue,
 };
 
 static HRESULT STDMETHODCALLTYPE doors_ID3D12Fence1_QueryInterface(ID3D12Fence1 *This, REFIID riid, void **ppvObject)
@@ -2473,7 +2558,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Fence1_GetDevice(ID3D12Fence1 *This
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2483,7 +2568,7 @@ static UINT64 STDMETHODCALLTYPE doors_ID3D12Fence1_GetCompletedValue(ID3D12Fence
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(177, &c); /* ID3D12Fence::GetCompletedValue */
+    doors_unix_call(188, &c); /* ID3D12Fence::GetCompletedValue */
     UINT64 r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2496,7 +2581,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Fence1_Signal(ID3D12Fence1 *This, U
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, value);
-    doors_unix_call(179, &c); /* ID3D12Fence::Signal */
+    doors_unix_call(190, &c); /* ID3D12Fence::Signal */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2506,7 +2591,7 @@ static D3D12_FENCE_FLAGS STDMETHODCALLTYPE doors_ID3D12Fence1_GetCreationFlags(I
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(180, &c); /* ID3D12Fence1::GetCreationFlags */
+    doors_unix_call(191, &c); /* ID3D12Fence1::GetCreationFlags */
     D3D12_FENCE_FLAGS r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2614,7 +2699,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_GetDevice(ID3D12Resource2
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2627,7 +2712,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_Map(ID3D12Resource2 *This
     DOORS_ARG(1, sub_resource);
     DOORS_ARG(2, read_range);
     DOORS_ARG(3, data);
-    doors_unix_call(181, &c); /* ID3D12Resource::Map */
+    doors_unix_call(192, &c); /* ID3D12Resource::Map */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2639,7 +2724,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Resource2_Unmap(ID3D12Resource2 *This,
     DOORS_ARG(0, This);
     DOORS_ARG(1, sub_resource);
     DOORS_ARG(2, written_range);
-    doors_unix_call(182, &c); /* ID3D12Resource::Unmap */
+    doors_unix_call(193, &c); /* ID3D12Resource::Unmap */
 }
 
 static D3D12_RESOURCE_DESC * STDMETHODCALLTYPE doors_ID3D12Resource2_GetDesc(ID3D12Resource2 *This, D3D12_RESOURCE_DESC *__ret)
@@ -2647,7 +2732,7 @@ static D3D12_RESOURCE_DESC * STDMETHODCALLTYPE doors_ID3D12Resource2_GetDesc(ID3
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(183, &c); /* ID3D12Resource::GetDesc */
+    doors_unix_call(194, &c); /* ID3D12Resource::GetDesc */
     D3D12_RESOURCE_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2657,7 +2742,7 @@ static D3D12_GPU_VIRTUAL_ADDRESS STDMETHODCALLTYPE doors_ID3D12Resource2_GetGPUV
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(184, &c); /* ID3D12Resource::GetGPUVirtualAddress */
+    doors_unix_call(195, &c); /* ID3D12Resource::GetGPUVirtualAddress */
     D3D12_GPU_VIRTUAL_ADDRESS r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2672,7 +2757,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_WriteToSubresource(ID3D12
     DOORS_ARG(3, src_data);
     DOORS_ARG(4, src_row_pitch);
     DOORS_ARG(5, src_slice_pitch);
-    doors_unix_call(185, &c); /* ID3D12Resource::WriteToSubresource */
+    doors_unix_call(196, &c); /* ID3D12Resource::WriteToSubresource */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2687,7 +2772,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_ReadFromSubresource(ID3D1
     DOORS_ARG(3, dst_slice_pitch);
     DOORS_ARG(4, src_sub_resource);
     DOORS_ARG(5, src_box);
-    doors_unix_call(186, &c); /* ID3D12Resource::ReadFromSubresource */
+    doors_unix_call(197, &c); /* ID3D12Resource::ReadFromSubresource */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2699,7 +2784,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_GetHeapProperties(ID3D12R
     DOORS_ARG(0, This);
     DOORS_ARG(1, heap_properties);
     DOORS_ARG(2, flags);
-    doors_unix_call(187, &c); /* ID3D12Resource::GetHeapProperties */
+    doors_unix_call(198, &c); /* ID3D12Resource::GetHeapProperties */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2711,7 +2796,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Resource2_GetProtectedResourceSessi
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, protected_session);
-    doors_unix_call(188, &c); /* ID3D12Resource1::GetProtectedResourceSession */
+    doors_unix_call(199, &c); /* ID3D12Resource1::GetProtectedResourceSession */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2722,7 +2807,7 @@ static D3D12_RESOURCE_DESC1 * STDMETHODCALLTYPE doors_ID3D12Resource2_GetDesc1(I
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(189, &c); /* ID3D12Resource2::GetDesc1 */
+    doors_unix_call(200, &c); /* ID3D12Resource2::GetDesc1 */
     D3D12_RESOURCE_DESC1 * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2835,7 +2920,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Heap1_GetDevice(ID3D12Heap1 *This, 
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2846,7 +2931,7 @@ static D3D12_HEAP_DESC * STDMETHODCALLTYPE doors_ID3D12Heap1_GetDesc(ID3D12Heap1
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(190, &c); /* ID3D12Heap::GetDesc */
+    doors_unix_call(201, &c); /* ID3D12Heap::GetDesc */
     D3D12_HEAP_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2858,7 +2943,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12Heap1_GetProtectedResourceSession(I
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, protected_session);
-    doors_unix_call(191, &c); /* ID3D12Heap1::GetProtectedResourceSession */
+    doors_unix_call(202, &c); /* ID3D12Heap1::GetProtectedResourceSession */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2964,7 +3049,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12DescriptorHeap_GetDevice(ID3D12Desc
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2975,7 +3060,7 @@ static D3D12_DESCRIPTOR_HEAP_DESC * STDMETHODCALLTYPE doors_ID3D12DescriptorHeap
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(192, &c); /* ID3D12DescriptorHeap::GetDesc */
+    doors_unix_call(203, &c); /* ID3D12DescriptorHeap::GetDesc */
     D3D12_DESCRIPTOR_HEAP_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2986,7 +3071,7 @@ static D3D12_CPU_DESCRIPTOR_HANDLE * STDMETHODCALLTYPE doors_ID3D12DescriptorHea
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(193, &c); /* ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart */
+    doors_unix_call(204, &c); /* ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart */
     D3D12_CPU_DESCRIPTOR_HANDLE * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -2997,7 +3082,7 @@ static D3D12_GPU_DESCRIPTOR_HANDLE * STDMETHODCALLTYPE doors_ID3D12DescriptorHea
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, __ret);
-    doors_unix_call(194, &c); /* ID3D12DescriptorHeap::GetGPUDescriptorHandleForHeapStart */
+    doors_unix_call(205, &c); /* ID3D12DescriptorHeap::GetGPUDescriptorHandleForHeapStart */
     D3D12_GPU_DESCRIPTOR_HANDLE * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3104,7 +3189,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12RootSignature_GetDevice(ID3D12RootS
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3208,7 +3293,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineState_GetDevice(ID3D12Pipel
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3219,7 +3304,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineState_GetCachedBlob(ID3D12P
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, blob);
-    doors_unix_call(195, &c); /* ID3D12PipelineState::GetCachedBlob */
+    doors_unix_call(206, &c); /* ID3D12PipelineState::GetCachedBlob */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3324,7 +3409,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12QueryHeap_GetDevice(ID3D12QueryHeap
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3428,7 +3513,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12CommandSignature_GetDevice(ID3D12Co
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3481,7 +3566,7 @@ static const D3D12_ROOT_SIGNATURE_DESC * STDMETHODCALLTYPE doors_ID3D12RootSigna
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(196, &c); /* ID3D12RootSignatureDeserializer::GetRootSignatureDesc */
+    doors_unix_call(207, &c); /* ID3D12RootSignatureDeserializer::GetRootSignatureDesc */
     const D3D12_ROOT_SIGNATURE_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3532,7 +3617,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12VersionedRootSignatureDeserializer_
     DOORS_ARG(0, This);
     DOORS_ARG(1, version);
     DOORS_ARG(2, desc);
-    doors_unix_call(197, &c); /* ID3D12VersionedRootSignatureDeserializer::GetRootSignatureDescAtVersion */
+    doors_unix_call(208, &c); /* ID3D12VersionedRootSignatureDeserializer::GetRootSignatureDescAtVersion */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3542,7 +3627,7 @@ static const D3D12_VERSIONED_ROOT_SIGNATURE_DESC * STDMETHODCALLTYPE doors_ID3D1
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(198, &c); /* ID3D12VersionedRootSignatureDeserializer::GetUnconvertedRootSignatureDesc */
+    doors_unix_call(209, &c); /* ID3D12VersionedRootSignatureDeserializer::GetUnconvertedRootSignatureDesc */
     const D3D12_VERSIONED_ROOT_SIGNATURE_DESC * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3643,7 +3728,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_GetDevice(ID3D12Pi
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(91, &c); /* ID3D12DeviceChild::GetDevice */
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3655,7 +3740,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_StorePipeline(ID3D
     DOORS_ARG(0, This);
     DOORS_ARG(1, name);
     DOORS_ARG(2, pipeline);
-    doors_unix_call(199, &c); /* ID3D12PipelineLibrary::StorePipeline */
+    doors_unix_call(210, &c); /* ID3D12PipelineLibrary::StorePipeline */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3669,7 +3754,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_LoadGraphicsPipeli
     DOORS_ARG(2, desc);
     DOORS_ARG(3, riid);
     DOORS_ARG(4, pipeline_state);
-    doors_unix_call(200, &c); /* ID3D12PipelineLibrary::LoadGraphicsPipeline */
+    doors_unix_call(211, &c); /* ID3D12PipelineLibrary::LoadGraphicsPipeline */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3683,7 +3768,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_LoadComputePipelin
     DOORS_ARG(2, desc);
     DOORS_ARG(3, riid);
     DOORS_ARG(4, pipeline_state);
-    doors_unix_call(201, &c); /* ID3D12PipelineLibrary::LoadComputePipeline */
+    doors_unix_call(212, &c); /* ID3D12PipelineLibrary::LoadComputePipeline */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3693,7 +3778,7 @@ static SIZE_T STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_GetSerializedSize(I
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(202, &c); /* ID3D12PipelineLibrary::GetSerializedSize */
+    doors_unix_call(213, &c); /* ID3D12PipelineLibrary::GetSerializedSize */
     SIZE_T r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3705,7 +3790,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_Serialize(ID3D12Pi
     DOORS_ARG(0, This);
     DOORS_ARG(1, data);
     DOORS_ARG(2, data_size_in_bytes);
-    doors_unix_call(203, &c); /* ID3D12PipelineLibrary::Serialize */
+    doors_unix_call(214, &c); /* ID3D12PipelineLibrary::Serialize */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3719,7 +3804,7 @@ static HRESULT STDMETHODCALLTYPE doors_ID3D12PipelineLibrary1_LoadPipeline(ID3D1
     DOORS_ARG(2, desc);
     DOORS_ARG(3, riid);
     DOORS_ARG(4, pipeline_state);
-    doors_unix_call(204, &c); /* ID3D12PipelineLibrary1::LoadPipeline */
+    doors_unix_call(215, &c); /* ID3D12PipelineLibrary1::LoadPipeline */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3778,7 +3863,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Debug5_EnableDebugLayer(ID3D12Debug5 *
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(205, &c); /* ID3D12Debug::EnableDebugLayer */
+    doors_unix_call(216, &c); /* ID3D12Debug::EnableDebugLayer */
 }
 
 static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableGPUBasedValidation(ID3D12Debug5 *This, WINBOOL enable)
@@ -3786,7 +3871,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableGPUBasedValidation(ID3
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, enable);
-    doors_unix_call(206, &c); /* ID3D12Debug3::SetEnableGPUBasedValidation */
+    doors_unix_call(217, &c); /* ID3D12Debug3::SetEnableGPUBasedValidation */
 }
 
 static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableSynchronizedCommandQueueValidation(ID3D12Debug5 *This, WINBOOL enable)
@@ -3794,7 +3879,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableSynchronizedCommandQue
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, enable);
-    doors_unix_call(207, &c); /* ID3D12Debug3::SetEnableSynchronizedCommandQueueValidation */
+    doors_unix_call(218, &c); /* ID3D12Debug3::SetEnableSynchronizedCommandQueueValidation */
 }
 
 static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetGPUBasedValidationFlags(ID3D12Debug5 *This, D3D12_GPU_BASED_VALIDATION_FLAGS flags)
@@ -3802,14 +3887,14 @@ static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetGPUBasedValidationFlags(ID3D
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, flags);
-    doors_unix_call(208, &c); /* ID3D12Debug3::SetGPUBasedValidationFlags */
+    doors_unix_call(219, &c); /* ID3D12Debug3::SetGPUBasedValidationFlags */
 }
 
 static void STDMETHODCALLTYPE doors_ID3D12Debug5_DisableDebugLayer(ID3D12Debug5 *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(209, &c); /* ID3D12Debug4::DisableDebugLayer */
+    doors_unix_call(220, &c); /* ID3D12Debug4::DisableDebugLayer */
 }
 
 static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableAutoName(ID3D12Debug5 *This, WINBOOL enable)
@@ -3817,7 +3902,7 @@ static void STDMETHODCALLTYPE doors_ID3D12Debug5_SetEnableAutoName(ID3D12Debug5 
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, enable);
-    doors_unix_call(210, &c); /* ID3D12Debug5::SetEnableAutoName */
+    doors_unix_call(221, &c); /* ID3D12Debug5::SetEnableAutoName */
 }
 
 static const ID3D12Debug5Vtbl ID3D12Debug5_vtbl = {
@@ -3868,7 +3953,7 @@ static void * STDMETHODCALLTYPE doors_ID3D10Blob_GetBufferPointer(ID3D10Blob *Th
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(211, &c); /* ID3D10Blob::GetBufferPointer */
+    doors_unix_call(222, &c); /* ID3D10Blob::GetBufferPointer */
     void * r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3878,7 +3963,7 @@ static SIZE_T STDMETHODCALLTYPE doors_ID3D10Blob_GetBufferSize(ID3D10Blob *This)
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(212, &c); /* ID3D10Blob::GetBufferSize */
+    doors_unix_call(223, &c); /* ID3D10Blob::GetBufferSize */
     SIZE_T r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3931,7 +4016,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetPrivateData(IDXGISwapC
     DOORS_ARG(1, guid);
     DOORS_ARG(2, data_size);
     DOORS_ARG(3, data);
-    doors_unix_call(213, &c); /* IDXGIObject::SetPrivateData */
+    doors_unix_call(224, &c); /* IDXGIObject::SetPrivateData */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3943,7 +4028,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetPrivateDataInterface(I
     DOORS_ARG(0, This);
     DOORS_ARG(1, guid);
     DOORS_ARG(2, object);
-    doors_unix_call(214, &c); /* IDXGIObject::SetPrivateDataInterface */
+    doors_unix_call(225, &c); /* IDXGIObject::SetPrivateDataInterface */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3956,7 +4041,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetPrivateData(IDXGISwapC
     DOORS_ARG(1, guid);
     DOORS_ARG(2, data_size);
     DOORS_ARG(3, data);
-    doors_unix_call(215, &c); /* IDXGIObject::GetPrivateData */
+    doors_unix_call(226, &c); /* IDXGIObject::GetPrivateData */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3970,7 +4055,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetDevice(IDXGISwapChain4
     DOORS_ARG(0, This);
     DOORS_ARG(1, riid);
     DOORS_ARG(2, device);
-    doors_unix_call(217, &c); /* IDXGIDeviceSubObject::GetDevice */
+    doors_unix_call(228, &c); /* IDXGIDeviceSubObject::GetDevice */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -3985,7 +4070,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetBuffer(IDXGISwapChain4
     DOORS_ARG(1, buffer_idx);
     DOORS_ARG(2, riid);
     DOORS_ARG(3, surface);
-    doors_unix_call(219, &c); /* IDXGISwapChain::GetBuffer */
+    doors_unix_call(230, &c); /* IDXGISwapChain::GetBuffer */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4000,7 +4085,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetDesc(IDXGISwapChain4 *
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, desc);
-    doors_unix_call(222, &c); /* IDXGISwapChain::GetDesc */
+    doors_unix_call(233, &c); /* IDXGISwapChain::GetDesc */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4017,7 +4102,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetFrameStatistics(IDXGIS
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, stats);
-    doors_unix_call(226, &c); /* IDXGISwapChain::GetFrameStatistics */
+    doors_unix_call(237, &c); /* IDXGISwapChain::GetFrameStatistics */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4028,7 +4113,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetLastPresentCount(IDXGI
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, last_present_count);
-    doors_unix_call(227, &c); /* IDXGISwapChain::GetLastPresentCount */
+    doors_unix_call(238, &c); /* IDXGISwapChain::GetLastPresentCount */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4039,7 +4124,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetDesc1(IDXGISwapChain4 
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pDesc);
-    doors_unix_call(228, &c); /* IDXGISwapChain1::GetDesc1 */
+    doors_unix_call(239, &c); /* IDXGISwapChain1::GetDesc1 */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4050,7 +4135,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetFullscreenDesc(IDXGISw
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pDesc);
-    doors_unix_call(229, &c); /* IDXGISwapChain1::GetFullscreenDesc */
+    doors_unix_call(240, &c); /* IDXGISwapChain1::GetFullscreenDesc */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4061,7 +4146,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetHwnd(IDXGISwapChain4 *
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pHwnd);
-    doors_unix_call(230, &c); /* IDXGISwapChain1::GetHwnd */
+    doors_unix_call(241, &c); /* IDXGISwapChain1::GetHwnd */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4073,7 +4158,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetCoreWindow(IDXGISwapCh
     DOORS_ARG(0, This);
     DOORS_ARG(1, refiid);
     DOORS_ARG(2, ppUnk);
-    doors_unix_call(231, &c); /* IDXGISwapChain1::GetCoreWindow */
+    doors_unix_call(242, &c); /* IDXGISwapChain1::GetCoreWindow */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4085,7 +4170,7 @@ static WINBOOL STDMETHODCALLTYPE doors_IDXGISwapChain4_IsTemporaryMonoSupported(
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(233, &c); /* IDXGISwapChain1::IsTemporaryMonoSupported */
+    doors_unix_call(244, &c); /* IDXGISwapChain1::IsTemporaryMonoSupported */
     WINBOOL r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4096,7 +4181,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetRestrictToOutput(IDXGI
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, ppRestrictToOutput);
-    doors_unix_call(234, &c); /* IDXGISwapChain1::GetRestrictToOutput */
+    doors_unix_call(245, &c); /* IDXGISwapChain1::GetRestrictToOutput */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4107,7 +4192,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetBackgroundColor(IDXGIS
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pColor);
-    doors_unix_call(235, &c); /* IDXGISwapChain1::SetBackgroundColor */
+    doors_unix_call(246, &c); /* IDXGISwapChain1::SetBackgroundColor */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4118,7 +4203,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetBackgroundColor(IDXGIS
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pColor);
-    doors_unix_call(236, &c); /* IDXGISwapChain1::GetBackgroundColor */
+    doors_unix_call(247, &c); /* IDXGISwapChain1::GetBackgroundColor */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4129,7 +4214,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetRotation(IDXGISwapChai
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, Rotation);
-    doors_unix_call(237, &c); /* IDXGISwapChain1::SetRotation */
+    doors_unix_call(248, &c); /* IDXGISwapChain1::SetRotation */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4140,7 +4225,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetRotation(IDXGISwapChai
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, pRotation);
-    doors_unix_call(238, &c); /* IDXGISwapChain1::GetRotation */
+    doors_unix_call(249, &c); /* IDXGISwapChain1::GetRotation */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4152,7 +4237,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetSourceSize(IDXGISwapCh
     DOORS_ARG(0, This);
     DOORS_ARG(1, width);
     DOORS_ARG(2, height);
-    doors_unix_call(239, &c); /* IDXGISwapChain2::SetSourceSize */
+    doors_unix_call(250, &c); /* IDXGISwapChain2::SetSourceSize */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4164,7 +4249,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetSourceSize(IDXGISwapCh
     DOORS_ARG(0, This);
     DOORS_ARG(1, width);
     DOORS_ARG(2, height);
-    doors_unix_call(240, &c); /* IDXGISwapChain2::GetSourceSize */
+    doors_unix_call(251, &c); /* IDXGISwapChain2::GetSourceSize */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4175,7 +4260,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetMaximumFrameLatency(ID
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, max_latency);
-    doors_unix_call(241, &c); /* IDXGISwapChain2::SetMaximumFrameLatency */
+    doors_unix_call(252, &c); /* IDXGISwapChain2::SetMaximumFrameLatency */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4186,7 +4271,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetMaximumFrameLatency(ID
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, max_latency);
-    doors_unix_call(242, &c); /* IDXGISwapChain2::GetMaximumFrameLatency */
+    doors_unix_call(253, &c); /* IDXGISwapChain2::GetMaximumFrameLatency */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4199,7 +4284,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetMatrixTransform(IDXGIS
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, matrix);
-    doors_unix_call(244, &c); /* IDXGISwapChain2::SetMatrixTransform */
+    doors_unix_call(255, &c); /* IDXGISwapChain2::SetMatrixTransform */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4210,7 +4295,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetMatrixTransform(IDXGIS
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, matrix);
-    doors_unix_call(245, &c); /* IDXGISwapChain2::GetMatrixTransform */
+    doors_unix_call(256, &c); /* IDXGISwapChain2::GetMatrixTransform */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4220,7 +4305,7 @@ static UINT STDMETHODCALLTYPE doors_IDXGISwapChain4_GetCurrentBackBufferIndex(ID
 {
     struct doors_call c = {0};
     DOORS_ARG(0, This);
-    doors_unix_call(246, &c); /* IDXGISwapChain3::GetCurrentBackBufferIndex */
+    doors_unix_call(257, &c); /* IDXGISwapChain3::GetCurrentBackBufferIndex */
     UINT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4232,7 +4317,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_CheckColorSpaceSupport(ID
     DOORS_ARG(0, This);
     DOORS_ARG(1, colour_space);
     DOORS_ARG(2, colour_space_support);
-    doors_unix_call(247, &c); /* IDXGISwapChain3::CheckColorSpaceSupport */
+    doors_unix_call(258, &c); /* IDXGISwapChain3::CheckColorSpaceSupport */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4243,7 +4328,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetColorSpace1(IDXGISwapC
     struct doors_call c = {0};
     DOORS_ARG(0, This);
     DOORS_ARG(1, colour_space);
-    doors_unix_call(248, &c); /* IDXGISwapChain3::SetColorSpace1 */
+    doors_unix_call(259, &c); /* IDXGISwapChain3::SetColorSpace1 */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4258,7 +4343,7 @@ static HRESULT STDMETHODCALLTYPE doors_IDXGISwapChain4_SetHDRMetaData(IDXGISwapC
     DOORS_ARG(1, type);
     DOORS_ARG(2, size);
     DOORS_ARG(3, metadata);
-    doors_unix_call(250, &c); /* IDXGISwapChain4::SetHDRMetaData */
+    doors_unix_call(261, &c); /* IDXGISwapChain4::SetHDRMetaData */
     HRESULT r;
     memcpy(&r, &c.ret, sizeof(r));
     return r;
@@ -4308,12 +4393,476 @@ static const IDXGISwapChain4Vtbl IDXGISwapChain4_vtbl = {
     doors_IDXGISwapChain4_SetHDRMetaData,
 };
 
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_QueryInterface(ID3D12StateObject *This, REFIID riid, void **ppvObject)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, ppvObject);
+    doors_unix_call(12, &c); /* IUnknown::QueryInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12StateObject_AddRef(ID3D12StateObject *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(13, &c); /* IUnknown::AddRef */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12StateObject_Release(ID3D12StateObject *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(14, &c); /* IUnknown::Release */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_GetPrivateData(ID3D12StateObject *This, REFGUID guid, UINT *data_size, void *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data_size);
+    DOORS_ARG(3, data);
+    doors_unix_call(15, &c); /* ID3D12Object::GetPrivateData */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_SetPrivateData(ID3D12StateObject *This, REFGUID guid, UINT data_size, const void *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data_size);
+    DOORS_ARG(3, data);
+    doors_unix_call(16, &c); /* ID3D12Object::SetPrivateData */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_SetPrivateDataInterface(ID3D12StateObject *This, REFGUID guid, const IUnknown *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data);
+    doors_unix_call(17, &c); /* ID3D12Object::SetPrivateDataInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_SetName(ID3D12StateObject *This, const WCHAR *name)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, name);
+    doors_unix_call(18, &c); /* ID3D12Object::SetName */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObject_GetDevice(ID3D12StateObject *This, REFIID riid, void **device)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, device);
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static const ID3D12StateObjectVtbl ID3D12StateObject_vtbl = {
+    doors_ID3D12StateObject_QueryInterface,
+    doors_ID3D12StateObject_AddRef,
+    doors_ID3D12StateObject_Release,
+    doors_ID3D12StateObject_GetPrivateData,
+    doors_ID3D12StateObject_SetPrivateData,
+    doors_ID3D12StateObject_SetPrivateDataInterface,
+    doors_ID3D12StateObject_SetName,
+    doors_ID3D12StateObject_GetDevice,
+};
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_QueryInterface(ID3D12StateObjectProperties *This, REFIID riid, void **ppvObject)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, ppvObject);
+    doors_unix_call(12, &c); /* IUnknown::QueryInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_AddRef(ID3D12StateObjectProperties *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(13, &c); /* IUnknown::AddRef */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_Release(ID3D12StateObjectProperties *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(14, &c); /* IUnknown::Release */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static void * STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetShaderIdentifier(ID3D12StateObjectProperties *This, const WCHAR *export_name)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, export_name);
+    doors_unix_call(262, &c); /* ID3D12StateObjectProperties::GetShaderIdentifier */
+    void * r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static UINT64 STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetShaderStackSize(ID3D12StateObjectProperties *This, const WCHAR *export_name)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, export_name);
+    doors_unix_call(263, &c); /* ID3D12StateObjectProperties::GetShaderStackSize */
+    UINT64 r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static UINT64 STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetPipelineStackSize(ID3D12StateObjectProperties *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(264, &c); /* ID3D12StateObjectProperties::GetPipelineStackSize */
+    UINT64 r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_SetPipelineStackSize(ID3D12StateObjectProperties *This, UINT64 pipeline_stack_size_in_bytes)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, pipeline_stack_size_in_bytes);
+    doors_unix_call(265, &c); /* ID3D12StateObjectProperties::SetPipelineStackSize */
+}
+
+static void * STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetProgramIdentifier(ID3D12StateObjectProperties *This, void *__ret, LPCWSTR name)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, __ret);
+    DOORS_ARG(2, name);
+    doors_unix_call(266, &c); /* ID3D12StateObjectProperties1::GetProgramIdentifier */
+    void * r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetGlobalRootSignatureForProgram(ID3D12StateObjectProperties *This, LPCWSTR name, REFIID riid, void **root_signature)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, name);
+    DOORS_ARG(2, riid);
+    DOORS_ARG(3, root_signature);
+    doors_unix_call(267, &c); /* ID3D12StateObjectProperties2::GetGlobalRootSignatureForProgram */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12StateObjectProperties2_GetGlobalRootSignatureForShader(ID3D12StateObjectProperties *This, LPCWSTR name, REFIID riid, void **root_signature)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, name);
+    DOORS_ARG(2, riid);
+    DOORS_ARG(3, root_signature);
+    doors_unix_call(268, &c); /* ID3D12StateObjectProperties2::GetGlobalRootSignatureForShader */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+struct ID3D12StateObjectProperties2_vtbl_type
+{
+    ID3D12StateObjectPropertiesVtbl base;
+    void * (STDMETHODCALLTYPE *GetProgramIdentifier)(ID3D12StateObjectProperties *This, void *__ret, LPCWSTR name);
+    HRESULT (STDMETHODCALLTYPE *GetGlobalRootSignatureForProgram)(ID3D12StateObjectProperties *This, LPCWSTR name, REFIID riid, void **root_signature);
+    HRESULT (STDMETHODCALLTYPE *GetGlobalRootSignatureForShader)(ID3D12StateObjectProperties *This, LPCWSTR name, REFIID riid, void **root_signature);
+};
+static const struct ID3D12StateObjectProperties2_vtbl_type ID3D12StateObjectProperties2_vtbl = {
+    {
+    doors_ID3D12StateObjectProperties2_QueryInterface,
+    doors_ID3D12StateObjectProperties2_AddRef,
+    doors_ID3D12StateObjectProperties2_Release,
+    doors_ID3D12StateObjectProperties2_GetShaderIdentifier,
+    doors_ID3D12StateObjectProperties2_GetShaderStackSize,
+    doors_ID3D12StateObjectProperties2_GetPipelineStackSize,
+    doors_ID3D12StateObjectProperties2_SetPipelineStackSize,
+    },
+    doors_ID3D12StateObjectProperties2_GetProgramIdentifier,
+    doors_ID3D12StateObjectProperties2_GetGlobalRootSignatureForProgram,
+    doors_ID3D12StateObjectProperties2_GetGlobalRootSignatureForShader,
+};
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_QueryInterface(ID3D12ShaderCacheSession *This, REFIID riid, void **ppvObject)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, ppvObject);
+    doors_unix_call(12, &c); /* IUnknown::QueryInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_AddRef(ID3D12ShaderCacheSession *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(13, &c); /* IUnknown::AddRef */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_Release(ID3D12ShaderCacheSession *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(14, &c); /* IUnknown::Release */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_GetPrivateData(ID3D12ShaderCacheSession *This, REFGUID guid, UINT *data_size, void *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data_size);
+    DOORS_ARG(3, data);
+    doors_unix_call(15, &c); /* ID3D12Object::GetPrivateData */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_SetPrivateData(ID3D12ShaderCacheSession *This, REFGUID guid, UINT data_size, const void *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data_size);
+    DOORS_ARG(3, data);
+    doors_unix_call(16, &c); /* ID3D12Object::SetPrivateData */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_SetPrivateDataInterface(ID3D12ShaderCacheSession *This, REFGUID guid, const IUnknown *data)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, guid);
+    DOORS_ARG(2, data);
+    doors_unix_call(17, &c); /* ID3D12Object::SetPrivateDataInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_SetName(ID3D12ShaderCacheSession *This, const WCHAR *name)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, name);
+    doors_unix_call(18, &c); /* ID3D12Object::SetName */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_GetDevice(ID3D12ShaderCacheSession *This, REFIID riid, void **device)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, device);
+    doors_unix_call(95, &c); /* ID3D12DeviceChild::GetDevice */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_FindValue(ID3D12ShaderCacheSession *This, const void *key, UINT key_size, void *value, UINT *value_size)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, key);
+    DOORS_ARG(2, key_size);
+    DOORS_ARG(3, value);
+    DOORS_ARG(4, value_size);
+    doors_unix_call(269, &c); /* ID3D12ShaderCacheSession::FindValue */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_StoreValue(ID3D12ShaderCacheSession *This, const void *key, UINT key_size, const void *value, UINT value_size)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, key);
+    DOORS_ARG(2, key_size);
+    DOORS_ARG(3, value);
+    DOORS_ARG(4, value_size);
+    doors_unix_call(270, &c); /* ID3D12ShaderCacheSession::StoreValue */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_SetDeleteOnDestroy(ID3D12ShaderCacheSession *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(271, &c); /* ID3D12ShaderCacheSession::SetDeleteOnDestroy */
+}
+
+static D3D12_SHADER_CACHE_SESSION_DESC * STDMETHODCALLTYPE doors_ID3D12ShaderCacheSession_GetDesc(ID3D12ShaderCacheSession *This, D3D12_SHADER_CACHE_SESSION_DESC *__ret)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, __ret);
+    doors_unix_call(272, &c); /* ID3D12ShaderCacheSession::GetDesc */
+    D3D12_SHADER_CACHE_SESSION_DESC * r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static const ID3D12ShaderCacheSessionVtbl ID3D12ShaderCacheSession_vtbl = {
+    doors_ID3D12ShaderCacheSession_QueryInterface,
+    doors_ID3D12ShaderCacheSession_AddRef,
+    doors_ID3D12ShaderCacheSession_Release,
+    doors_ID3D12ShaderCacheSession_GetPrivateData,
+    doors_ID3D12ShaderCacheSession_SetPrivateData,
+    doors_ID3D12ShaderCacheSession_SetPrivateDataInterface,
+    doors_ID3D12ShaderCacheSession_SetName,
+    doors_ID3D12ShaderCacheSession_GetDevice,
+    doors_ID3D12ShaderCacheSession_FindValue,
+    doors_ID3D12ShaderCacheSession_StoreValue,
+    doors_ID3D12ShaderCacheSession_SetDeleteOnDestroy,
+    doors_ID3D12ShaderCacheSession_GetDesc,
+};
+
+static HRESULT STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_QueryInterface(ID3D12DeviceRemovedExtendedDataSettings1 *This, REFIID riid, void **ppvObject)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, riid);
+    DOORS_ARG(2, ppvObject);
+    doors_unix_call(12, &c); /* IUnknown::QueryInterface */
+    HRESULT r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_AddRef(ID3D12DeviceRemovedExtendedDataSettings1 *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(13, &c); /* IUnknown::AddRef */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static ULONG STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_Release(ID3D12DeviceRemovedExtendedDataSettings1 *This)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    doors_unix_call(14, &c); /* IUnknown::Release */
+    ULONG r;
+    memcpy(&r, &c.ret, sizeof(r));
+    return r;
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_SetAutoBreadcrumbsEnablement(ID3D12DeviceRemovedExtendedDataSettings1 *This, D3D12_DRED_ENABLEMENT enablement)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, enablement);
+    doors_unix_call(273, &c); /* ID3D12DeviceRemovedExtendedDataSettings::SetAutoBreadcrumbsEnablement */
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_SetPageFaultEnablement(ID3D12DeviceRemovedExtendedDataSettings1 *This, D3D12_DRED_ENABLEMENT enablement)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, enablement);
+    doors_unix_call(274, &c); /* ID3D12DeviceRemovedExtendedDataSettings::SetPageFaultEnablement */
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_SetWatsonDumpEnablement(ID3D12DeviceRemovedExtendedDataSettings1 *This, D3D12_DRED_ENABLEMENT enablement)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, enablement);
+    doors_unix_call(275, &c); /* ID3D12DeviceRemovedExtendedDataSettings::SetWatsonDumpEnablement */
+}
+
+static void STDMETHODCALLTYPE doors_ID3D12DeviceRemovedExtendedDataSettings1_SetBreadcrumbContextEnablement(ID3D12DeviceRemovedExtendedDataSettings1 *This, D3D12_DRED_ENABLEMENT enablement)
+{
+    struct doors_call c = {0};
+    DOORS_ARG(0, This);
+    DOORS_ARG(1, enablement);
+    doors_unix_call(276, &c); /* ID3D12DeviceRemovedExtendedDataSettings1::SetBreadcrumbContextEnablement */
+}
+
+static const ID3D12DeviceRemovedExtendedDataSettings1Vtbl ID3D12DeviceRemovedExtendedDataSettings1_vtbl = {
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_QueryInterface,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_AddRef,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_Release,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_SetAutoBreadcrumbsEnablement,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_SetPageFaultEnablement,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_SetWatsonDumpEnablement,
+    doors_ID3D12DeviceRemovedExtendedDataSettings1_SetBreadcrumbContextEnablement,
+};
+
 /* Handed to the Unix side at start-up, which puts these in the objects it creates. */
 const void *const doors_vtables[] = {
-    &ID3D12Device10_vtbl,
-    &ID3D12CommandQueue_vtbl,
+    &ID3D12Device14_vtbl,
+    &ID3D12CommandQueue1_vtbl,
     &ID3D12CommandAllocator_vtbl,
-    &ID3D12GraphicsCommandList7_vtbl,
+    &ID3D12GraphicsCommandList9_vtbl,
     &ID3D12Fence1_vtbl,
     &ID3D12Resource2_vtbl,
     &ID3D12Heap1_vtbl,
@@ -4328,5 +4877,9 @@ const void *const doors_vtables[] = {
     &ID3D12Debug5_vtbl,
     &ID3D10Blob_vtbl,
     &IDXGISwapChain4_vtbl,
+    &ID3D12StateObject_vtbl,
+    &ID3D12StateObjectProperties2_vtbl,
+    &ID3D12ShaderCacheSession_vtbl,
+    &ID3D12DeviceRemovedExtendedDataSettings1_vtbl,
 };
-const unsigned int doors_vtable_count = 18;
+const unsigned int doors_vtable_count = 22;

@@ -155,9 +155,16 @@ What's implemented and what a complete D3D12 still needs: [d3d12-coverage.md](d3
    builtin. It finds `doors_d3d12.so` beside itself, or at `DOORS_D3D12_UNIXLIB`. Proven under
    `doors run` with an x86-64 test program: it loads the ARM64X DLL, which reaches Metal 4
    through the Unix side.
-   **Measured: a unix call costs about 4 ns** (an x64 → ARM64EC call costs about the same),
-   with the Unix side counting every call to confirm it. So each D3D12 method can call
-   straight through, with no command-stream batching layer between the two sides.
+   **Measured: a D3D12 call from x86-64 code costs about 15 ns** (`GetGPUVirtualAddress`,
+   `pe/d3d12/tests/crossing.c`), so each method can call straight through, with no
+   command-stream batching layer between the two sides. It cost about 250 ns until 2026-12-25:
+   the dispatcher Wine gives an ARM64EC DLL is a wrapper in the emulator, which switches the
+   CPU's x86 memory ordering off for the call and on again after it, with a system call each
+   way. The DLL now finds what that wrapper jumps to and calls it directly, leaving the ordering
+   on, which is only ever stricter than Arm code needs. The Unix side checks the address is in
+   Wine's ntdll.so first; if anything looks different, calls go through the wrapper as before
+   (`DOORS_D3D12_SKIP=directcalls` forces that). The probe that first measured 4 ns looped
+   inside the DLL, so it never crossed back to x86-64 code.
    ✅ COM layer: `scripts/gen-d3d12-thunks.py` reads llvm-mingw's `d3d12.h` and generates both
    sides. The PE side is one trampoline per method plus the vtables (17 interfaces, 201 distinct
    methods, vtable order straight from the header). The Unix side is a matching table, a
@@ -320,12 +327,36 @@ What's implemented and what a complete D3D12 still needs: [d3d12-coverage.md](d3
    put in the shader cache: translating is faster than a cache read. All 66 of Horizon Zero
    Dawn's DXBC shaders build (`DOORS_DXBC_DIR=<vkd3d dump> cargo test --release -p doors-d3d12
    translates_a_dump -- --ignored`), and the gallery's `--sm5` mode runs the other scenes' shaders
-   as DXBC. Not done: geometry, hull and domain shaders (so no DXBC geometry or tessellation
-   pipelines), subroutines, append/consume counters, double precision.
+   as DXBC. Not done: subroutines, double precision. (Geometry, hull and domain shaders followed,
+   and append/consume counters.)
    **Horizon Zero Dawn (2026-12-03)** renders its main menu on this renderer. Its depth-only
    tessellation pipelines have no pixel shader; Metal aborts on a mesh pipeline without a fragment
    function, so those get an empty one. One launch in three hung at a white window before the
    first frame, every thread waiting; cause unknown.
+   **Streaming stalls (2026-12-25).** A residency commit costs about 0.1 ms for each megabyte
+   it adds, whatever the size of the set: that memory is mapped for the GPU then and there.
+   Horizon Zero Dawn's took 5 to 162 ms while streaming. A thread now makes each new allocation
+   of 1 MB or more resident through a set of its own first, and the commit then takes
+   microseconds (8 ms down to 9 µs for 128 MB).
+   **Compressed render targets (2026-12-25).** Metal doesn't compress a texture that may be
+   written by shaders or viewed in another format, and an uncompressed one costs up to twice the
+   GPU time to draw and sample (4096x4096 RGBA8 on an M3, smooth content: 0.57 against 1.13 ms,
+   and 1.24 against 2.52). Depth buffers stay compressed either way. Castable resources now ask
+   for format views only if a listed format differs by more than sRGB. Typeless targets still
+   do, as nothing says how they'll be viewed; `DOORS_D3D12_COMPRESS_TYPELESS=1` leaves it out,
+   and logs any view that breaks.
+   **Targets that allow unordered access but never use it (2026-12-25).** Horizon Zero Dawn
+   gives every render target `ALLOW_UNORDERED_ACCESS`, so none were compressed.
+   `crates/doors-d3d12/src/targets.rs` learns which kinds of large target a game never puts in
+   the UNORDERED_ACCESS state (after 1200 frames, kept per game in
+   `~/Library/Caches/Doors/d3d12-targets/`) and makes those compressed from the next run. If
+   one is written by a shader after all, it moves to a writable twin for that state and back.
+   In Horizon this saves 11% of the GPU cycles in a frame (35.7 down to 31.6 million, two runs
+   each way). `DOORS_D3D12_COMPRESS_WRITABLE=0` turns it off; `1` does it to every target.
+   **Measure GPU cycles, not milliseconds, on a fanless Mac.** The M3 MacBook Air runs its GPU
+   at 1338 MHz when cool and about 620 MHz during Horizon once warm, as the CPU and GPU share
+   one heat budget. That halves the frame rate with no change in the work, and hid the 11%
+   above in a comparison of times. Work saved on the CPU also leaves the GPU more to run on.
 6. Samples (HelloTriangle, Bundles, ExecuteIndirect), then one real DX12 game against
    vkd3d-proton for frame time.
 

@@ -48,6 +48,7 @@ struct Probe {
 };
 
 struct Gfx {
+    HMODULE d3d12 = nullptr; /* the d3d12.dll under test, for its other exports */
     ID3D12Device *dev = nullptr;
     IDXGIFactory4 *factory = nullptr;
     IDXGIAdapter1 *adapter = nullptr;
@@ -140,12 +141,41 @@ struct Scene {
     virtual std::vector<Probe> probes() { return {}; }
     /* Checks beyond pixels (buffers the GPU wrote), after the check render: "" when right. */
     virtual std::string verify() { return ""; }
+    /* How many checks `verify` made, for the report. */
+    virtual size_t checked() { return 0; }
 };
 std::vector<Scene *> &scenes();
+/* A scene that runs a feature once at setup and checks what it did: each check is a tile, green
+ * if it passed and red if not. `run` returns as `init` does, and calls `check` as it goes. */
+struct Checks : Scene {
+    using Scene::Scene;
+    struct Result {
+        std::string what;
+        bool ok;
+    };
+    std::vector<Result> results;
+    /* `what` says what was expected, and `got` what happened instead. */
+    void check(bool ok, const std::string &what, const std::string &got = "");
+    void equal(uint64_t got, uint64_t want, const std::string &what);
+    virtual std::string run() = 0;
+    std::string init() override;
+    void render(ID3D12GraphicsCommandList *l, const Target &t, float) override;
+    std::string verify() override;
+    size_t checked() override { return results.size(); }
+};
+
 #define SCENE(cls) static bool registered_##cls = (scenes().push_back(new cls()), true)
 
 /* Shared HLSL: `quad` and `fullscreen` vertex shaders, `QUAD_RS` root constants. */
 extern const char *PRELUDE;
+
+/* The device's and list's newest interfaces, for the features that need them. */
+template <typename T, typename F> T *as(F *from)
+{
+    T *to = nullptr;
+    from->QueryInterface(IID_PPV_ARGS(&to));
+    return to;
+}
 
 /* Feature queries, wrapped. */
 template <typename T> bool feature(D3D12_FEATURE f, T &data) { return SUCCEEDED(g.dev->CheckFeatureSupport(f, &data, sizeof data)); }

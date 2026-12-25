@@ -24,7 +24,7 @@ use objc2_metal::{
     MTLPrimitiveTopologyClass, MTLPrimitiveType, MTLRenderPipelineDescriptor,
     MTLRenderPipelineState, MTLRenderStages, MTLScissorRect, MTLStoreAction, MTLTriangleFillMode, MTLVertexDescriptor,
     MTLVertexFormat, MTLVertexStepFunction, MTLViewport, MTLWinding, MTLDataType, MTLFunctionConstantValues,
-    MTLLinkedFunctions, MTLMeshRenderPipelineDescriptor, MTLSize, MTLTextureType, MTLPipelineOption, MTLRenderPipelineColorAttachmentDescriptorArray,
+    MTLLinkedFunctions, MTLMeshRenderPipelineDescriptor, MTLSamplePosition, MTLSize, MTLTextureType, MTLPipelineOption, MTLRenderPipelineColorAttachmentDescriptorArray,
 };
 
 use crate::format;
@@ -94,7 +94,7 @@ impl Default for StencilFace {
     }
 }
 
-/// `D3D12_DEPTH_STENCIL_DESC` (the `DESC1` depth-bounds test isn't supported).
+/// `D3D12_DEPTH_STENCIL_DESC`, with what `DESC1` and `DESC2` add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DepthStencil {
     pub depth_enable: bool,
@@ -107,6 +107,11 @@ pub struct DepthStencil {
     pub stencil_write_mask: u8,
     pub front: StencilFace,
     pub back: StencilFace,
+    /// The back face's own read and write masks (`DESC2`); the front's otherwise.
+    pub back_masks: Option<(u8, u8)>,
+    /// `DepthBoundsTestEnable` (`DESC1`), on GPUs that have the test
+    /// ([`Device::supports_depth_bounds`]).
+    pub depth_bounds: bool,
 }
 
 impl Default for DepthStencil {
@@ -121,6 +126,8 @@ impl Default for DepthStencil {
             stencil_write_mask: 0xff,
             front: StencilFace::default(),
             back: StencilFace::default(),
+            back_masks: None,
+            depth_bounds: false,
         }
     }
 }
@@ -133,7 +140,8 @@ pub struct Rasterizer {
     /// `D3D12_CULL_MODE`: 1 none, 2 front, 3 back.
     pub cull: u32,
     pub front_counter_clockwise: bool,
-    pub depth_bias: i32,
+    /// In the integer units of `D3D12_RASTERIZER_DESC`; `DESC1` allows fractions.
+    pub depth_bias: f32,
     pub depth_bias_clamp: f32,
     pub slope_scaled_depth_bias: f32,
     pub depth_clip: bool,
@@ -148,7 +156,7 @@ impl Default for Rasterizer {
             fill: 3,
             cull: 3,
             front_counter_clockwise: false,
-            depth_bias: 0,
+            depth_bias: 0.0,
             depth_bias_clamp: 0.0,
             slope_scaled_depth_bias: 0.0,
             depth_clip: true,
@@ -175,6 +183,9 @@ pub struct GraphicsPipelineDesc<'a> {
     pub depth_stencil: DepthStencil,
     /// `D3D12_PRIMITIVE_TOPOLOGY_TYPE`: 1 point, 2 line, 3 triangle.
     pub topology_type: u32,
+    /// One view of a pipeline with view instancing: Metal moves its draws to other viewports and
+    /// target array slices only in pipelines made for vertex amplification.
+    pub view: bool,
     pub rasterizer: Rasterizer,
 }
 
@@ -189,12 +200,63 @@ pub struct GraphicsPipeline {
     depth_bias: [f32; 3],
     clip: MTLDepthClipMode,
     draw_params: bool,
+    /// Whether it tests depth bounds; `None` on GPUs without the test.
+    depth_bounds: Option<bool>,
     /// Emulated geometry pipelines draw with mesh threadgroups.
     pub(crate) geometry: Option<GeometryDraw>,
+    /// Mesh pipelines draw with `DispatchMesh`: threads per amplification (object) threadgroup,
+    /// and per mesh threadgroup.
+    pub(crate) mesh: Option<[MTLSize; 2]>,
+    /// Its pixel shader has rasterizer-ordered views ([`crate::shader::feature::ORDERED_VIEWS`]).
+    pub ordered: bool,
+    /// Its pixel shader may write to memory ([`crate::shader::writes_memory`]): a barrier on that
+    /// ends the pass, as a tile-based GPU can't wait for a pass's own pixel shaders inside it.
+    pub writes: bool,
+    /// Its mesh function needs the viewports' sizes ([`crate::conservative`]).
+    conservative: bool,
+    /// Stream output.
+    pub(crate) capture: Option<crate::stream_out::SharedCapture>,
     /// Its raster sample count, which a pass with no attachments takes.
     samples: usize,
+    /// The same pipeline with vertices fetched by its shaders, for indirect draws that change
+    /// buffers.
+    pub fetching: Option<std::sync::Arc<Fetching>>,
+    /// View instancing: draws go once for each.
+    pub views: Option<std::sync::Arc<Views>>,
     /// What breadcrumbs call it ([`crate::breadcrumbs`]): which shaders it runs.
     pub label: Option<std::sync::Arc<str>>,
+}
+
+/// The views of a pipeline with view instancing (`D3D12_VIEW_INSTANCING_DESC`).
+pub struct Views {
+    /// Each view's own pipeline, which knows its `SV_ViewID`, and what it adds to the viewport
+    /// and render target array indices.
+    pub each: Vec<(GraphicsPipeline, [u32; 2])>,
+    /// `SetViewInstanceMask` picks which are drawn.
+    pub masked: bool,
+}
+
+/// A pipeline made when it's first needed.
+pub struct Fetching {
+    make: Box<dyn Fn() -> Result<GraphicsPipeline> + Send + Sync>,
+    made: std::sync::OnceLock<Option<Box<GraphicsPipeline>>>,
+}
+
+impl Fetching {
+    pub fn new(make: impl Fn() -> Result<GraphicsPipeline> + Send + Sync + 'static) -> Self {
+        Self { make: Box::new(make), made: std::sync::OnceLock::new() }
+    }
+
+    pub(crate) fn get(&self) -> Option<&GraphicsPipeline> {
+        let made = self.made.get_or_init(|| match (self.make)() {
+            Ok(p) => Some(Box::new(p)),
+            Err(e) => {
+                unsupported!("a pipeline for indirect draws that change buffers: {e}");
+                None
+            }
+        });
+        made.as_deref()
+    }
 }
 
 /// How an emulated geometry pipeline draws (`IRRuntimeGeometryPipelineConfig`).
@@ -323,6 +385,7 @@ fn depth_stencil_state(
     if ds.stencil_enable {
         let (r, w) = (ds.stencil_read_mask, ds.stencil_write_mask);
         d.setFrontFaceStencil(Some(&*stencil_face(&ds.front, r, w)?));
+        let (r, w) = ds.back_masks.unwrap_or((r, w));
         d.setBackFaceStencil(Some(&*stencil_face(&ds.back, r, w)?));
     }
     device.newDepthStencilStateWithDescriptor(&d).ok_or(Error::Create("depth-stencil state"))
@@ -344,7 +407,88 @@ fn mesh_fragment(device: &ProtocolObject<dyn MTLDevice>, ps: Option<&Converted>)
     }
 }
 
+/// The object function of an emulated pipeline's vertex shader, and what to link with it.
+fn object_vertex(
+    device: &ProtocolObject<dyn MTLDevice>,
+    vertex: &[u8],
+    stage_in: &[u8],
+    constants: &MTLFunctionConstantValues,
+) -> Result<(Retained<ProtocolObject<dyn MTLFunction>>, Retained<MTLLinkedFunctions>)> {
+    let library = shader::load_library(device, vertex)?;
+    if stage_in.is_empty() {
+        // Ours ([`crate::dxbc_mesh`]), which fetches its inputs itself.
+        let object = library.newFunctionWithName(&NSString::from_str("doors_object")).ok_or(Error::Create("object function"))?;
+        return Ok((object, MTLLinkedFunctions::new()));
+    }
+    // Named after the shader's own DXIL entry point, which D3D12 never names.
+    let names = library.functionNames();
+    let name = names.iter().find(|n| n.to_string().ends_with(".dxil_irconverter_object_shader")).ok_or(Error::Create("object function"))?;
+    let object = library.newFunctionWithName_constantValues_error(&name, constants).map_err(|e| {
+        unsupported!("object function: {}", e.localizedDescription());
+        Error::Metal { what: "object function", message: e.localizedDescription().to_string() }
+    })?;
+    let stage_in_lib = shader::load_library(device, stage_in)?;
+    let name = stage_in_lib.functionNames().firstObject().ok_or(Error::Create("stage-in function"))?;
+    let stage_in = stage_in_lib.newFunctionWithName(&name).ok_or(Error::Create("stage-in function"))?;
+    let linked = MTLLinkedFunctions::new();
+    linked.setFunctions(Some(&objc2_foundation::NSArray::from_retained_slice(&[stage_in])));
+    Ok((object, linked))
+}
+
+/// A mesh pipeline's attachments and sampling.
+fn mesh_targets(md: &MTLMeshRenderPipelineDescriptor, desc: &GraphicsPipelineDesc) -> Result<()> {
+    // SAFETY: a sample count; Metal checks it at the pipeline's creation.
+    unsafe { md.setRasterSampleCount(desc.sample_count.max(1) as usize) };
+    if desc.view {
+        // SAFETY: every Metal 4 GPU has two.
+        unsafe { md.setMaxVertexAmplificationCount(2) };
+    }
+    if desc.rasterizer.alpha_to_coverage {
+        md.setAlphaToCoverageEnabled(true);
+    }
+    color_attachments(&md.colorAttachments(), desc)?;
+    if let Some(format) = depth_format(desc)? {
+        md.setDepthAttachmentPixelFormat(format);
+        if has_stencil_format(format) {
+            md.setStencilAttachmentPixelFormat(format);
+        }
+    }
+    Ok(())
+}
+
+fn size3(v: [u32; 3]) -> MTLSize {
+    MTLSize { width: v[0] as usize, height: v[1] as usize, depth: v[2] as usize }
+}
+
 impl Device {
+    /// A pipeline of a mesh shader (`desc.vs`, converted for [`Stage::Mesh`]) and maybe an
+    /// amplification shader.
+    ///
+    /// [`Stage::Mesh`]: shader::Stage::Mesh
+    pub fn mesh_pipeline(&self, desc: &GraphicsPipelineDesc, amplification: Option<&Converted>) -> Result<GraphicsPipeline> {
+        let device = self.mtl();
+        let threads = |s: &Converted| s.threadgroup.map(size3).ok_or(Error::Create("mesh pipeline of unknown [numthreads]"));
+        let one = MTLSize { width: 1, height: 1, depth: 1 };
+        let sizes = [amplification.map(threads).transpose()?.unwrap_or(one), threads(desc.vs)?];
+        let object = amplification.map(|a| function(device, a)).transpose()?;
+        let mesh = function(device, desc.vs)?;
+        let fragment = mesh_fragment(device, desc.ps)?;
+        let md = MTLMeshRenderPipelineDescriptor::new();
+        // SAFETY: functions from the converter's libraries, of the stages they're set as.
+        unsafe {
+            md.setObjectFunction(object.as_deref());
+            md.setMeshFunction(Some(&mesh));
+            md.setFragmentFunction(Some(&fragment));
+        }
+        mesh_targets(&md, desc)?;
+        let state = device
+            .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
+            .map_err(|e| Error::Metal { what: "mesh pipeline", message: e.localizedDescription().to_string() })?;
+        let mut p = self.finish_pipeline(desc, state, None)?;
+        p.mesh = Some(sizes);
+        Ok(p)
+    }
+
     /// `CreateGraphicsPipelineState`.
     pub fn graphics_pipeline(&self, desc: &GraphicsPipelineDesc) -> Result<GraphicsPipeline> {
         if let Some(gs) = desc.geometry {
@@ -366,6 +510,10 @@ impl Device {
             }
         }
         pd.setRasterSampleCount(desc.sample_count.max(1) as usize);
+        if desc.view {
+            // SAFETY: every Metal 4 GPU has two.
+            unsafe { pd.setMaxVertexAmplificationCount(2) };
+        }
         if desc.rasterizer.alpha_to_coverage {
             pd.setAlphaToCoverageEnabled(true);
         }
@@ -411,21 +559,11 @@ impl Device {
                 &NSString::from_str("vertex_shader_output_size_fc"),
             );
         }
-        let vertex_lib = shader::load_library(device, &gs.vertex.metallib)?;
-        // Named after the shader's own DXIL entry point, which D3D12 never names.
-        let names = vertex_lib.functionNames();
-        let name = names
-            .iter()
-            .find(|n| n.to_string().ends_with(".dxil_irconverter_object_shader"))
-            .ok_or(Error::Create("object function"))?;
-        let object = vertex_lib.newFunctionWithName_constantValues_error(&name, &constants).map_err(fail("object function"))?;
+        let (object, linked) = object_vertex(device, &gs.vertex.metallib, &gs.stage_in, &constants)?;
         let geometry_lib = shader::load_library(device, &gs.geometry.metallib)?;
         let mesh = geometry_lib
             .newFunctionWithName_constantValues_error(&NSString::from_str(&gs.geometry.entry), &constants)
             .map_err(fail("mesh function"))?;
-        let stage_in_lib = shader::load_library(device, &gs.stage_in)?;
-        let name = stage_in_lib.functionNames().firstObject().ok_or(Error::Create("stage-in function"))?;
-        let stage_in = stage_in_lib.newFunctionWithName(&name).ok_or(Error::Create("stage-in function"))?;
 
         let md = MTLMeshRenderPipelineDescriptor::new();
         let fragment = mesh_fragment(device, desc.ps)?;
@@ -433,22 +571,11 @@ impl Device {
         unsafe {
             md.setObjectFunction(Some(&object));
             md.setMeshFunction(Some(&mesh));
-            md.setFragmentFunction(Some(&fragment));
-            md.setRasterSampleCount(desc.sample_count.max(1) as usize);
-            if desc.rasterizer.alpha_to_coverage {
-                md.setAlphaToCoverageEnabled(true);
-            }
+            md.setFragmentFunction(Some(&fragment).filter(|_| !gs.hidden).map(|f| &**f));
         }
-        let linked = MTLLinkedFunctions::new();
-        linked.setFunctions(Some(&objc2_foundation::NSArray::from_retained_slice(&[stage_in])));
+        md.setRasterizationEnabled(!gs.hidden);
         md.setObjectLinkedFunctions(Some(&linked));
-        color_attachments(&md.colorAttachments(), desc)?;
-        if let Some(format) = depth_format(desc)? {
-            md.setDepthAttachmentPixelFormat(format);
-            if has_stencil_format(format) {
-                md.setStencilAttachmentPixelFormat(format);
-            }
-        }
+        mesh_targets(&md, desc)?;
         let state = device
             .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
             .map_err(fail("geometry pipeline"))?;
@@ -524,7 +651,28 @@ impl Device {
             2 => "irconverter_domain_shader_line_passthrough",
             _ => "irconverter_domain_shader_triangle_passthrough",
         };
-        let mesh = domain_lib.newFunctionWithName(&NSString::from_str(passthrough)).ok_or(Error::Create("pass-through mesh function"))?;
+        let mesh = match &ts.geometry {
+            Some((gs, _)) => {
+                let constants = MTLFunctionConstantValues::new();
+                // SAFETY: as above.
+                unsafe {
+                    constants.setConstantValue_type_withName(
+                        std::ptr::NonNull::from(&enabled).cast(),
+                        MTLDataType::Bool,
+                        &NSString::from_str("tessellationEnabled"),
+                    );
+                    constants.setConstantValue_type_withName(
+                        std::ptr::NonNull::from(&size).cast(),
+                        MTLDataType::Int,
+                        &NSString::from_str("vertex_shader_output_size_fc"),
+                    );
+                }
+                shader::load_library(device, &gs.metallib)?
+                    .newFunctionWithName_constantValues_error(&NSString::from_str(&gs.entry), &constants)
+                    .map_err(fail("geometry function"))?
+            }
+            None => domain_lib.newFunctionWithName(&NSString::from_str(passthrough)).ok_or(Error::Create("pass-through mesh function"))?,
+        };
 
         let md = MTLMeshRenderPipelineDescriptor::new();
         let fragment = mesh_fragment(device, desc.ps)?;
@@ -533,10 +681,6 @@ impl Device {
             md.setObjectFunction(Some(&object));
             md.setMeshFunction(Some(&mesh));
             md.setFragmentFunction(Some(&fragment));
-            md.setRasterSampleCount(desc.sample_count.max(1) as usize);
-            if desc.rasterizer.alpha_to_coverage {
-                md.setAlphaToCoverageEnabled(true);
-            }
         }
         let object_linked = MTLLinkedFunctions::new();
         object_linked.setFunctions(Some(&objc2_foundation::NSArray::from_retained_slice(&[stage_in, hull])));
@@ -544,20 +688,14 @@ impl Device {
         let mesh_linked = MTLLinkedFunctions::new();
         mesh_linked.setFunctions(Some(&objc2_foundation::NSArray::from_retained_slice(&[tessellator, domain])));
         md.setMeshLinkedFunctions(Some(&mesh_linked));
-        color_attachments(&md.colorAttachments(), desc)?;
-        if let Some(format) = depth_format(desc)? {
-            md.setDepthAttachmentPixelFormat(format);
-            if has_stencil_format(format) {
-                md.setStencilAttachmentPixelFormat(format);
-            }
-        }
+        mesh_targets(&md, desc)?;
         let state = device
             .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
             .map_err(fail("tessellation pipeline"))?;
         let draw = GeometryDraw {
             vertex_size: ts.vertex_output_size,
             max_input_primitives: ts.max_input_primitives_per_mesh_threadgroup,
-            gs_instances: 1,
+            gs_instances: ts.geometry.as_ref().map_or(1, |(_, instances)| *instances),
             tessellation: Some(TessellationDraw {
                 output_primitive: ts.output_primitive,
                 patches_per_object_threadgroup: ts.max_patches_per_object_threadgroup,
@@ -569,36 +707,308 @@ impl Device {
         self.finish_pipeline(desc, state, Some(draw))
     }
 
+    /// A tessellation pipeline of shader model 5 shaders.
+    pub fn mesh_tessellation_pipeline(&self, desc: &GraphicsPipelineDesc, t: &shader::MeshTessellation) -> Result<GraphicsPipeline> {
+        let device = self.mtl();
+        let (object, mesh, fragment) = (function(device, &t.object)?, function(device, &t.mesh)?, mesh_fragment(device, desc.ps)?);
+        let md = MTLMeshRenderPipelineDescriptor::new();
+        // SAFETY: functions of the stages they're set as.
+        unsafe {
+            md.setObjectFunction(Some(&object));
+            md.setMeshFunction(Some(&mesh));
+            md.setFragmentFunction(Some(&fragment));
+        }
+        mesh_targets(&md, desc)?;
+        let state = device
+            .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
+            .map_err(|e| Error::Metal { what: "DXBC tessellation pipeline", message: e.localizedDescription().to_string() })?;
+        let tessellation = TessellationDraw {
+            output_primitive: t.output_primitive,
+            patches_per_object_threadgroup: 1,
+            control_points: t.control_points,
+            threads_per_patch: t.threads,
+            tables: 0,
+        };
+        let draw = GeometryDraw { vertex_size: 16, max_input_primitives: crate::dxbc_mesh::LANES, gs_instances: 1, tessellation: Some(tessellation) };
+        self.finish_pipeline(desc, state, Some(draw))
+    }
+
+    /// Makes `pipeline`, of `desc`, stream out what its vertex shader outputs: `vs`, whose DXIL
+    /// container is `container`.
+    pub fn stream_vertices_out(
+        &self,
+        pipeline: &mut GraphicsPipeline,
+        desc: &GraphicsPipelineDesc,
+        vs: &shader::ObjectVertex,
+        container: &[u8],
+        so: &crate::stream_out::StreamOutput,
+    ) -> Result<()> {
+        use crate::stream_out::Capture;
+        let fail = |message: String| Error::Metal { what: "stream output", message };
+        let (outputs, size) = crate::stream_out::output_layout(container).map_err(fail)?;
+        if size != vs.output_size {
+            return Err(fail(format!("vertices of {} bytes, not {size}", vs.output_size)));
+        }
+        let vertices = desc.topology_type.clamp(1, 3);
+        let source = crate::stream_out::vertices_source(&so.copies(0, &outputs).map_err(fail)?, size, vertices);
+        let device = self.mtl();
+        let library = shader::compile_source(device, source.as_bytes())?;
+        let mesh = library.newFunctionWithName(&NSString::from_str("doors_stream_out")).ok_or(Error::Create("stream output function"))?;
+        let constants = MTLFunctionConstantValues::new();
+        let no = objc2::runtime::Bool::NO;
+        // SAFETY: a bool that lives through the call.
+        unsafe { constants.setConstantValue_type_withName(std::ptr::NonNull::from(&no).cast(), MTLDataType::Bool, &NSString::from_str("tessellationEnabled")) };
+        let (object, linked) = object_vertex(device, &vs.vertex.metallib, &vs.stage_in, &constants)?;
+        let md = MTLMeshRenderPipelineDescriptor::new();
+        // SAFETY: functions of the stages they're set as.
+        unsafe {
+            md.setObjectFunction(Some(&object));
+            md.setMeshFunction(Some(&mesh));
+        }
+        md.setObjectLinkedFunctions(Some(&linked));
+        md.setRasterizationEnabled(false);
+        mesh_targets(&md, desc)?;
+        let state = device
+            .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
+            .map_err(|e| fail(e.localizedDescription().to_string()))?;
+        pipeline.capture = Some(std::sync::Arc::new(Capture::Vertices {
+            state,
+            advance: Capture::kernel(device, &library, "doors_stream_out_advance").map_err(fail)?,
+            draw: GeometryDraw { vertex_size: size, max_input_primitives: 32, gs_instances: 1, tessellation: None },
+            strides: so.strides(0),
+            vertices,
+            rasterizes: so.rasterized == Some(0),
+        }));
+        Ok(())
+    }
+
+    /// Makes `pipeline`, whose shaders came with `recording`, stream out what its geometry shader
+    /// emits.
+    pub fn stream_geometry_out(
+        &self,
+        pipeline: &mut GraphicsPipeline,
+        recording: crate::stream_out::Recording,
+        so: &crate::stream_out::StreamOutput,
+    ) -> Result<()> {
+        use crate::stream_out::Capture;
+        let fail = |message: String| Error::Metal { what: "stream output", message };
+        let device = self.mtl();
+        let library = shader::compile_source(device, crate::stream_out::geometry_source(&recording).as_bytes())?;
+        let kernel = |name: &str| Capture::kernel(device, &library, name).map_err(fail);
+        let copies = (0..crate::stream_out::SLOTS)
+            .filter(|s| recording.streams(*s))
+            .map(|s| Ok((s, kernel(&format!("doors_stream_copy{s}"))?, so.strides(s as u32))))
+            .collect::<Result<_>>()?;
+        pipeline.capture = Some(std::sync::Arc::new(Capture::Geometry {
+            draw: pipeline.geometry.ok_or(Error::Create("stream output of a geometry pipeline"))?,
+            count: kernel("doors_stream_count")?,
+            scan: kernel("doors_stream_scan")?,
+            advance: kernel("doors_stream_advance")?,
+            copies,
+            recording,
+        }));
+        Ok(())
+    }
+
+    /// A pipeline that rasterizes conservatively: `vs` is its vertex shader, and `container` and
+    /// `ps` the DXIL it and the pixel shader came from.
+    pub fn conservative_pipeline(
+        &self,
+        desc: &GraphicsPipelineDesc,
+        vs: &shader::ObjectVertex,
+        container: &[u8],
+        ps: Option<&[u8]>,
+        corners: &[crate::dxil_corners::Corner],
+        grow: bool,
+    ) -> Result<GraphicsPipeline> {
+        vertices_by_mesh((self.mtl(), self.supports_depth_bounds()), desc, vs, container, (ps, corners), grow)
+    }
+
+    /// Makes `pipeline`, whose geometry shader is recorded, rasterize what it emits
+    /// conservatively. `gs` and `ps` are the DXIL its shaders came from.
+    pub fn rasterize_recorded(
+        &self,
+        pipeline: &mut GraphicsPipeline,
+        desc: &GraphicsPipelineDesc,
+        recording: crate::stream_out::Recording,
+        gs: &[u8],
+        ps: Option<&[u8]>,
+        corners: &[crate::dxil_corners::Corner],
+    ) -> Result<()> {
+        let everything = crate::dxil_stream::everything(gs).map_err(|message| Error::Metal { what: "conservative rasterization", message })?;
+        let outputs = crate::dxil_stream::recorded_outputs(&everything);
+        let state = mesh_state(self.mtl(), desc, None, &outputs, (ps, corners), &crate::conservative::From::Recording(&recording), true)?;
+        let draw = pipeline.geometry.ok_or(Error::Create("conservative geometry pipeline"))?;
+        pipeline.make_conservative();
+        pipeline.capture = Some(std::sync::Arc::new(crate::stream_out::Capture::Conservative { state, draw, recording }));
+        Ok(())
+    }
+
+    /// Whether pixel shaders can have rasterizer-ordered views.
+    pub fn supports_ordered_views(&self) -> bool {
+        self.mtl().areRasterOrderGroupsSupported()
+    }
+
     fn finish_pipeline(
         &self,
         desc: &GraphicsPipelineDesc,
         state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
         geometry: Option<GeometryDraw>,
     ) -> Result<GraphicsPipeline> {
-        let depth_stencil = match desc.depth_format {
-            Some(_) => Some(depth_stencil_state(self.mtl(), &desc.depth_stencil)?),
-            None => None,
-        };
-        let r = &desc.rasterizer;
-        Ok(GraphicsPipeline {
-            state,
-            depth_stencil,
-            cull: state::cull(r.cull).unwrap_or_else(|| {
-                invalid!("cull mode {}: culling nothing", r.cull);
-                MTLCullMode::None
-            }),
-            winding: if r.front_counter_clockwise { MTLWinding::CounterClockwise } else { MTLWinding::Clockwise },
-            fill: state::fill(r.fill).unwrap_or_else(|| {
-                invalid!("fill mode {}: filling solid", r.fill);
-                MTLTriangleFillMode::Fill
-            }),
-            depth_bias: [r.depth_bias as f32, r.slope_scaled_depth_bias, r.depth_bias_clamp],
-            clip: if r.depth_clip { MTLDepthClipMode::Clip } else { MTLDepthClipMode::Clamp },
-            draw_params: desc.vs.needs_draw_params,
-            geometry,
-            samples: desc.sample_count.max(1) as usize,
-            label: None,
+        finish(self.mtl(), self.supports_depth_bounds(), desc, state, geometry)
+    }
+
+    /// The variant of a pipeline of triangles whose vertex shader fetches from memory, made when
+    /// it's needed: `vs` and `ps` are what its shaders came from.
+    pub fn fetching(&self, desc: &GraphicsPipelineDesc, rs: std::sync::Arc<shader::RootSignatureObject>, vs: &[u8], ps: Option<&[u8]>) -> Fetching {
+        let (device, depth_bounds) = (Shared(self.device_retained()), self.supports_depth_bounds());
+        let (vs, ps) = (vs.to_vec(), ps.map(<[u8]>::to_vec));
+        let fragment = desc.ps.cloned();
+        let (input_layout, render_targets, blend) = (desc.input_layout.clone(), desc.render_targets.clone(), desc.blend.clone());
+        let (depth_format, sample_count, depth_stencil) = (desc.depth_format, desc.sample_count, desc.depth_stencil);
+        let (topology_type, view, rasterizer) = (desc.topology_type, desc.view, desc.rasterizer);
+        Fetching::new(move || {
+            let vertex = shader::convert_object_vertex(&vs, &input_layout, Some(&rs.converter))?;
+            let desc = GraphicsPipelineDesc {
+                vs: &vertex.vertex,
+                geometry: None,
+                ps: fragment.as_ref(),
+                input_layout: input_layout.clone(),
+                render_targets: render_targets.clone(),
+                blend: blend.clone(),
+                depth_format,
+                sample_count,
+                depth_stencil,
+                topology_type,
+                view,
+                rasterizer,
+            };
+            let device = &device;
+            vertices_by_mesh((&device.0, depth_bounds), &desc, &vertex, &vs, (ps.as_deref(), &[]), false)
         })
+    }
+}
+
+/// A Metal device to share between threads, as Metal says it may be.
+struct Shared(Retained<ProtocolObject<dyn MTLDevice>>);
+// SAFETY: MTLDevice is thread-safe.
+unsafe impl Send for Shared {}
+// SAFETY: as above.
+unsafe impl Sync for Shared {}
+
+/// Vertices of a vertex shader in the object stage, as triangles from a mesh function, grown
+/// or as they are.
+fn vertices_by_mesh(
+    (device, depth_bounds): (&ProtocolObject<dyn MTLDevice>, bool),
+    desc: &GraphicsPipelineDesc,
+    vs: &shader::ObjectVertex,
+    container: &[u8],
+    (ps, corners): (Option<&[u8]>, &[crate::dxil_corners::Corner]),
+    grow: bool,
+) -> Result<GraphicsPipeline> {
+    use crate::conservative::{From, TRIANGLES};
+    let fail = |message: String| Error::Metal { what: "conservative rasterization", message };
+    let (outputs, size) = crate::stream_out::output_layout(container).map_err(fail)?;
+    if size != vs.output_size {
+        return Err(fail(format!("vertices of {} bytes, not {size}", vs.output_size)));
+    }
+    let constants = MTLFunctionConstantValues::new();
+    let no = objc2::runtime::Bool::NO;
+    // SAFETY: a bool that lives through the call.
+    unsafe { constants.setConstantValue_type_withName(std::ptr::NonNull::from(&no).cast(), MTLDataType::Bool, &NSString::from_str("tessellationEnabled")) };
+    let object = object_vertex(device, &vs.vertex.metallib, &vs.stage_in, &constants)?;
+    let state = mesh_state(device, desc, Some(object), &outputs, (ps, corners), &From::Payload { size }, grow)?;
+    let draw = GeometryDraw { vertex_size: size, max_input_primitives: TRIANGLES, gs_instances: 1, tessellation: None };
+    let mut pipeline = finish(device, depth_bounds, desc, state, Some(draw))?;
+    if grow {
+        pipeline.make_conservative();
+    }
+    Ok(pipeline)
+}
+
+fn mesh_state(
+    device: &ProtocolObject<dyn MTLDevice>,
+    desc: &GraphicsPipelineDesc,
+    object: Option<(Retained<ProtocolObject<dyn MTLFunction>>, Retained<MTLLinkedFunctions>)>,
+    outputs: &[crate::stream_out::Output],
+    (ps, corners): (Option<&[u8]>, &[crate::dxil_corners::Corner]),
+    from: &crate::conservative::From,
+    grow: bool,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
+    let fail = |message: String| Error::Metal { what: "conservative rasterization", message };
+    let inputs = ps.map(crate::conservative::inputs).transpose().map_err(fail)?.unwrap_or_default();
+    let source = crate::conservative::source(outputs, (&inputs, corners), from, desc.rasterizer.depth_clip, desc.sample_count, grow).map_err(fail)?;
+    let library = shader::compile_source(device, source.as_bytes())?;
+    let mesh = library.newFunctionWithName(&NSString::from_str("doors_conservative")).ok_or(Error::Create("conservative rasterization function"))?;
+    let fragment = mesh_fragment(device, desc.ps)?;
+    let md = MTLMeshRenderPipelineDescriptor::new();
+    // SAFETY: functions of the stages they're set as.
+    unsafe {
+        md.setObjectFunction(object.as_ref().map(|(o, _)| &**o));
+        md.setMeshFunction(Some(&mesh));
+        md.setFragmentFunction(Some(&fragment));
+    }
+    if let Some((_, linked)) = &object {
+        md.setObjectLinkedFunctions(Some(linked));
+    }
+    mesh_targets(&md, desc)?;
+    device
+        .newRenderPipelineStateWithMeshDescriptor_options_reflection_error(&md, MTLPipelineOption::None, None)
+        .map_err(|e| fail(e.localizedDescription().to_string()))
+}
+
+fn finish(
+    device: &ProtocolObject<dyn MTLDevice>,
+    depth_bounds: bool,
+    desc: &GraphicsPipelineDesc,
+    state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    geometry: Option<GeometryDraw>,
+) -> Result<GraphicsPipeline> {
+    let depth_stencil = match desc.depth_format {
+        Some(_) => Some(depth_stencil_state(device, &desc.depth_stencil)?),
+        None => None,
+    };
+    let r = &desc.rasterizer;
+    Ok(GraphicsPipeline {
+        state,
+        depth_stencil,
+        cull: state::cull(r.cull).unwrap_or_else(|| {
+            invalid!("cull mode {}: culling nothing", r.cull);
+            MTLCullMode::None
+        }),
+        winding: if r.front_counter_clockwise { MTLWinding::CounterClockwise } else { MTLWinding::Clockwise },
+        fill: state::fill(r.fill).unwrap_or_else(|| {
+            invalid!("fill mode {}: filling solid", r.fill);
+            MTLTriangleFillMode::Fill
+        }),
+        depth_bias: [r.depth_bias, r.slope_scaled_depth_bias, r.depth_bias_clamp],
+        clip: if r.depth_clip { MTLDepthClipMode::Clip } else { MTLDepthClipMode::Clamp },
+        draw_params: desc.vs.needs_draw_params,
+        depth_bounds: {
+            let supported = depth_bounds;
+            if desc.depth_stencil.depth_bounds && !supported {
+                unsupported!("depth bounds test: this GPU has none");
+            }
+            supported.then_some(desc.depth_stencil.depth_bounds)
+        },
+        geometry,
+        mesh: None,
+        ordered: false,
+        writes: false,
+        conservative: false,
+        capture: None,
+        fetching: None,
+        views: None,
+        samples: desc.sample_count.max(1) as usize,
+        label: None,
+    })
+}
+
+impl GraphicsPipeline {
+    /// Its mesh function clips to the depth planes itself: what's past the triangle isn't cut off.
+    fn make_conservative(&mut self) {
+        self.conservative = true;
+        self.clip = MTLDepthClipMode::Clamp;
     }
 }
 
@@ -616,7 +1026,11 @@ impl GraphicsState {
             size.1 = size.1.max(r.y + r.height);
         }
         // Metal's largest render target.
-        let (w, h) = (size.0.min(16384), size.1.min(16384));
+        let (mut w, mut h) = (size.0.min(16384), size.1.min(16384));
+        // Stream output needs a pass to draw in, not one to draw on.
+        if self.pipeline.as_ref().is_some_and(|p| p.capture.is_some()) {
+            (w, h) = (w.max(1), h.max(1));
+        }
         (w, h, self.pipeline.as_ref().map_or(1, |p| p.samples))
     }
 }
@@ -760,12 +1174,74 @@ pub struct Rect {
     pub bottom: i32,
 }
 
+/// `D3D12_RENDER_PASS_BEGINNING_ACCESS` for a colour target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PassBegin {
+    Preserve,
+    Discard,
+    Clear([f32; 4]),
+}
+
+/// `D3D12_RENDER_PASS_ENDING_ACCESS` for a colour target.
+#[derive(Clone)]
+pub enum PassEnd {
+    Preserve,
+    Discard,
+    /// The whole target averaged into one subresource of `into`, keeping the samples or not.
+    Resolve { into: Texture, level: u32, slice: u32, keep: bool },
+}
+
+/// One of `BeginRenderPass`'s render targets.
+pub struct PassTarget<'a> {
+    pub texture: Option<&'a Texture>,
+    pub begin: PassBegin,
+    pub end: PassEnd,
+}
+
+/// `BeginRenderPass`'s depth-stencil target.
+pub struct PassDepth<'a> {
+    pub texture: &'a Texture,
+    pub clear_depth: Option<f32>,
+    pub clear_stencil: Option<u8>,
+    /// Neither plane's contents matter at the start.
+    pub discard: bool,
+    /// Which planes don't matter after the end: depth, stencil.
+    pub drop: (bool, bool),
+}
+
+/// What a D3D12 render pass said about its targets.
+#[derive(Default)]
+struct PassState {
+    /// Contents that don't matter at the start; emptied when the pass opens.
+    unneeded: Vec<Tex>,
+    ends: Vec<(Tex, PassEnd)>,
+    drop_depth: (bool, bool),
+    opened: bool,
+    ending: bool,
+}
+
+impl PassState {
+    /// As Metal's pass opens with `t` attached: whether its contents don't matter, and what
+    /// happens to it at the end when that isn't being kept.
+    fn opening(&mut self, t: &Tex) -> (bool, Option<PassEnd>) {
+        self.opened = true;
+        let unneeded = self.unneeded.iter().position(|u| same(u, t)).map(|i| self.unneeded.swap_remove(i)).is_some();
+        (unneeded, self.end_of(t).cloned())
+    }
+
+    fn end_of(&self, t: &Tex) -> Option<&PassEnd> {
+        self.ends.iter().find(|(e, _)| same(e, t)).map(|(_, e)| e)
+    }
+}
+
 /// `kIRArgumentBufferDrawArgumentsBindPoint` / `kIRArgumentBufferUniformsBindPoint`: where
 /// converted vertex shaders read SV_VertexID / SV_InstanceID bases and the index type.
 const DRAW_ARGUMENTS_SLOT: usize = 4;
-const DRAW_UNIFORMS_SLOT: usize = 5;
+pub(crate) const DRAW_UNIFORMS_SLOT: usize = 5;
 /// `kIRRuntimeTessellatorTablesBindPoint`: input slot 1's vertex buffer for plain pipelines.
 const TESSELLATOR_TABLES_SLOT: usize = 7;
+/// `kIRArgumentBufferHullDomainBindPoint`.
+const HULL_DOMAIN_SLOT: usize = 3;
 
 type Tex = Retained<ProtocolObject<dyn MTLTexture>>;
 
@@ -795,14 +1271,29 @@ pub(crate) struct GraphicsState {
     pub(crate) discards: Vec<(usize, u32, u32)>,
     /// The next draw needs a new pass: targets changed, or a clear hit an attached target.
     pub(crate) pass_dirty: bool,
+    /// The open pass has drawn, or may have, with a pixel shader that writes to memory.
+    pub(crate) pass_writes: bool,
+    /// The open pass's size, which scissor rectangles mustn't pass.
+    pass_size: (usize, usize),
+    /// The open pass's fragment stage has the table for rasterizer-ordered views.
+    fragments_ordered: bool,
     pub(crate) pipeline: Option<GraphicsPipeline>,
     viewports: Vec<MTLViewport>,
     scissors: Vec<MTLScissorRect>,
     /// The open pass has no attachments (D3D12 UAV-only rasterization): its width, height and
     /// sample count, which the viewports, scissors and pipeline must fit.
     empty_pass: Option<(usize, usize, usize)>,
-    stencil_ref: u32,
+    /// Front and back faces' stencil references (`OMSetStencilRef` sets both).
+    stencil_ref: (u32, u32),
     blend_factor: [f32; 4],
+    /// `RSSetDepthBias` since the pipeline was set: bias, slope scale, clamp.
+    depth_bias: Option<[f32; 3]>,
+    /// `OMSetDepthBounds`; `None` is D3D12's initial 0 to 1.
+    depth_bounds: Option<(f32, f32)>,
+    /// `SetSamplePositions`, in Metal's 0 to 1 across the pixel. Empty: the standard pattern.
+    sample_positions: Vec<MTLSamplePosition>,
+    /// The D3D12 render pass being recorded ([`CommandList::begin_d3d12_render_pass`]).
+    pass: Option<PassState>,
     /// An occlusion query heap's results buffer, attached when a pass opens.
     pub(crate) visibility: Option<Retained<ProtocolObject<dyn objc2_metal::MTLBuffer>>>,
     /// The running occlusion query: mode and offset in `visibility`.
@@ -810,6 +1301,10 @@ pub(crate) struct GraphicsState {
     /// `IASetPrimitiveTopology`'s `D3D_PRIMITIVE_TOPOLOGY`, which emulated geometry draws need
     /// in full (adjacency included).
     topology: u32,
+    /// `SetViewInstanceMask`: no views until it's called.
+    pub(crate) view_mask: u32,
+    /// What the view being drawn adds to the viewport and render target array indices.
+    view: Option<[u32; 2]>,
     /// `IASetVertexBuffers`, as emulated geometry pipelines read them: their stage-in function
     /// takes every input slot's address, size and stride from one table at slot 6
     /// (`IRRuntimeVertexBuffers`), where other pipelines take input slot 0's buffer.
@@ -819,7 +1314,7 @@ pub(crate) struct GraphicsState {
     /// Slot 6 of the argument table holds that table, not input slot 0's buffer.
     slot0_replaced: bool,
     /// Slot 7 (input slot 1's buffer) holds the tessellator tables instead.
-    slot1_replaced: bool,
+    pub(crate) slot1_replaced: bool,
     /// The bound root signature's parameters, for the debugging probe.
     pub(crate) root_description: Option<std::sync::Arc<str>>,
 }
@@ -909,7 +1404,7 @@ fn same(a: &Tex, b: &ProtocolObject<dyn MTLTexture>) -> bool {
 }
 
 impl CommandList {
-    fn render(&self) -> &ProtocolObject<dyn MTL4RenderCommandEncoder> {
+    pub(crate) fn render(&self) -> &ProtocolObject<dyn MTL4RenderCommandEncoder> {
         self.render.as_deref().expect("a draw outside a render pass")
     }
 
@@ -1122,8 +1617,7 @@ impl CommandList {
             if crate::log::skipped("uavonly") {
                 return false;
             }
-            let label = g.pipeline.as_ref().and_then(|p| p.label.clone());
-            unsupported!("debug: UAV-only pass {w}x{h}, {n} sample(s), pipeline {}", label.as_deref().unwrap_or("(unnamed)"));
+            trace!("pass of no targets: {w}x{h}, {n} sample(s)");
         }
         self.end_render_pass();
         self.end_compute();
@@ -1150,24 +1644,40 @@ impl CommandList {
                     unsupported!("layered rendering to 3D slices from {first}: from 0");
                 }
             }
+            let (unneeded, end) = g.pass.as_mut().map_or((false, None), |p| p.opening(tex));
             match take_clear(&mut g.pending, tex) {
                 Some(Clear::Color(c)) => {
                     ca.setLoadAction(MTLLoadAction::Clear);
                     ca.setClearColor(MTLClearColor { red: c[0], green: c[1], blue: c[2], alpha: c[3] });
                 }
                 // Discarded: its contents don't matter, so don't read them in.
-                _ if discarded(&g.discards, tex, (first, count), 0) => ca.setLoadAction(MTLLoadAction::DontCare),
+                _ if unneeded || discarded(&g.discards, tex, (first, count), 0) => ca.setLoadAction(MTLLoadAction::DontCare),
                 _ => ca.setLoadAction(MTLLoadAction::Load),
             }
-            ca.setStoreAction(MTLStoreAction::Store);
+            // A D3D12 render pass says what becomes of the target: settled when it ends.
+            ca.setStoreAction(if end.is_some() { MTLStoreAction::Unknown } else { MTLStoreAction::Store });
+            if let Some(PassEnd::Resolve { into, level, slice, .. }) = end {
+                ca.setResolveTexture(Some(into.metal()));
+                ca.setResolveLevel(level as usize);
+                ca.setResolveSlice(slice as usize);
+            }
         }
         if let Some(tex) = &g.depth {
             let (depth, stencil) = match take_clear(&mut g.pending, tex) {
                 Some(Clear::DepthStencil { depth, stencil }) => (depth, stencil),
                 _ => (None, None),
             };
-            let gone = (discarded(&g.discards, tex, (0, 1), 0), discarded(&g.discards, tex, (0, 1), 1));
+            let unneeded = g.pass.as_mut().is_some_and(|p| p.opening(tex).0);
+            let gone = (unneeded || discarded(&g.discards, tex, (0, 1), 0), unneeded || discarded(&g.discards, tex, (0, 1), 1));
             Self::depth_attachments(&pass, tex, depth, stencil, gone);
+            // Dropped planes are settled at the end, like the colour targets'.
+            let drop = g.pass.as_ref().map_or((false, false), |p| p.drop_depth);
+            if drop.0 {
+                pass.depthAttachment().setStoreAction(MTLStoreAction::Unknown);
+            }
+            if drop.1 && has_stencil(tex) {
+                pass.stencilAttachment().setStoreAction(MTLStoreAction::Unknown);
+            }
             layers = layers.min(target_layers(tex, 1));
         }
         if layers > 1 && layers != usize::MAX {
@@ -1176,11 +1686,21 @@ impl CommandList {
         // UAV-only rasterization: a pass with no attachments, as large as the viewports and
         // scissors reach, at the pipeline's sample count.
         g.empty_pass = empty;
+        g.pass_size = empty.map(|(w, h, _)| (w, h)).unwrap_or_else(|| {
+            let sizes = g.targets.iter().flatten().chain(g.depth.iter()).map(|t| (t.width(), t.height()));
+            sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))).unwrap_or_default()
+        });
+        g.pass_writes = g.pipeline.as_ref().is_some_and(|p| p.writes);
         if let Some((w, h, n)) = empty {
             pass.setRenderTargetWidth(w);
             pass.setRenderTargetHeight(h);
             // SAFETY: a sample count the pipeline was made with (1, 2, 4 or 8).
             unsafe { pass.setDefaultRasterSampleCount(n) };
+        }
+        let samples = g.targets.iter().flatten().chain(g.depth.iter()).map(|t| t.sampleCount()).next();
+        if !g.sample_positions.is_empty() && samples == Some(g.sample_positions.len()) {
+            // SAFETY: that many positions, copied by the call.
+            unsafe { pass.setSamplePositions_count(g.sample_positions.as_ptr(), g.sample_positions.len()) };
         }
         // Discards are for the pass right after them only.
         g.discards.clear();
@@ -1220,26 +1740,35 @@ impl CommandList {
         // Replay the state D3D12 keeps and a new encoder lacks.
         let g = &self.graphics;
         if let Some(p) = &g.pipeline {
-            Self::apply_pipeline(&enc, p);
+            Self::apply_pipeline(&enc, p, g.depth_bounds);
+        }
+        if let Some([bias, slope, clamp]) = g.depth_bias {
+            enc.setDepthBias_slopeScale_clamp(bias, slope, clamp);
         }
         if !g.viewports.is_empty() {
             Self::apply_viewports(&enc, &g.viewports);
         }
         if !g.scissors.is_empty() {
-            Self::apply_scissors(&enc, &g.scissors);
+            Self::apply_scissors(&enc, &g.scissors, g.pass_size);
         }
-        enc.setStencilReferenceValue(g.stencil_ref);
+        if let Some(view) = g.view {
+            Self::apply_view(&enc, view);
+        }
+        enc.setStencilFrontReferenceValue_backReferenceValue(g.stencil_ref.0, g.stencil_ref.1);
         if let Some((mode, offset)) = g.visibility_mode {
             // SAFETY: inside the pass's visibility buffer.
             unsafe { enc.setVisibilityResultMode_offset(mode, offset as usize) };
         }
         let [r, gr, b, a] = g.blend_factor;
         enc.setBlendColorRed_green_blue_alpha(r, gr, b, a);
+        let ordered = g.pipeline.as_ref().is_some_and(|p| p.ordered);
         self.render = Some(enc);
+        self.graphics.fragments_ordered = false;
+        self.order_fragments(ordered);
         true
     }
 
-    fn apply_pipeline(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, pipeline: &GraphicsPipeline) {
+    fn apply_pipeline(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, pipeline: &GraphicsPipeline, bounds: Option<(f32, f32)>) {
         enc.setRenderPipelineState(&pipeline.state);
         enc.setCullMode(pipeline.cull);
         enc.setFrontFacingWinding(pipeline.winding);
@@ -1250,6 +1779,10 @@ impl CommandList {
         if let Some(ds) = &pipeline.depth_stencil {
             enc.setDepthStencilState(Some(ds));
         }
+        if let Some(on) = pipeline.depth_bounds {
+            let (min, max) = bounds.filter(|_| on).unwrap_or((0.0, 1.0));
+            enc.setDepthTestMinBound_maxBound(min, max);
+        }
     }
 
     fn apply_viewports(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, list: &[MTLViewport]) {
@@ -1258,9 +1791,16 @@ impl CommandList {
         unsafe { enc.setViewports_count(first, list.len()) };
     }
 
-    fn apply_scissors(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, list: &[MTLScissorRect]) {
+    fn apply_scissors(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, list: &[MTLScissorRect], (width, height): (usize, usize)) {
+        let list: Vec<_> = list
+            .iter()
+            .map(|r| {
+                let (x, y) = (r.x.min(width), r.y.min(height));
+                MTLScissorRect { x, y, width: r.width.min(width - x), height: r.height.min(height - y) }
+            })
+            .collect();
         let first = std::ptr::NonNull::new(list.as_ptr().cast_mut()).expect("non-empty");
-        // SAFETY: as above. Metal clamps rectangles to the render target itself.
+        // SAFETY: as above; they fit the pass.
         unsafe { enc.setScissorRects_count(first, list.len()) };
     }
 
@@ -1301,17 +1841,62 @@ impl CommandList {
 
     /// `SetPipelineState` for a graphics pipeline.
     pub fn set_graphics_pipeline(&mut self, pipeline: &GraphicsPipeline) {
+        self.order_fragments(pipeline.ordered);
+        self.graphics.pass_writes |= pipeline.writes;
         if let Some(enc) = self.render.as_deref() {
             // A pass with no attachments has the sample count of the pipeline it opened for.
             if self.graphics.empty_pass.is_some_and(|(_, _, n)| n != pipeline.samples) {
                 self.graphics.pass_dirty = true;
             } else {
-                Self::apply_pipeline(enc, pipeline);
+                Self::apply_pipeline(enc, pipeline, self.graphics.depth_bounds);
             }
         }
         trace!("SetPipelineState({})", pipeline.label.as_deref().unwrap_or("graphics"));
         self.draw_params = pipeline.draw_params;
+        self.graphics.depth_bias = None; // the pipeline's own again
         self.graphics.pipeline = Some(pipeline.clone());
+    }
+
+    fn apply_view(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, [viewport, target]: [u32; 2]) {
+        let mapping = objc2_metal::MTLVertexAmplificationViewMapping { viewportArrayIndexOffset: viewport, renderTargetArrayIndexOffset: target };
+        // SAFETY: one mapping, which outlives the call.
+        unsafe { enc.setVertexAmplificationCount_viewMappings(1, &raw const mapping) };
+    }
+
+    /// `SetViewInstanceMask`; gives back what it was.
+    pub fn set_view_instance_mask(&mut self, mask: u32) -> u32 {
+        std::mem::replace(&mut self.graphics.view_mask, mask)
+    }
+
+    /// Draws with each view of a pipeline with view instancing. `false` for any other, which
+    /// draws once, itself.
+    pub(crate) fn each_view(&mut self, mut draw: impl FnMut(&mut Self)) -> bool {
+        let Some(own) = self.graphics.pipeline.as_ref().filter(|p| p.views.is_some()).cloned() else { return false };
+        let views = own.views.clone().expect("just checked");
+        let mask = if views.masked { self.graphics.view_mask } else { u32::MAX };
+        for (_, (pipeline, view)) in views.each.iter().enumerate().filter(|(i, _)| mask >> i & 1 != 0) {
+            self.swap_graphics_pipeline(pipeline);
+            self.graphics.view = Some(*view);
+            if let Some(enc) = self.render.as_deref() {
+                Self::apply_view(enc, *view);
+            }
+            draw(self);
+        }
+        self.graphics.view = None;
+        if let Some(enc) = self.render.as_deref() {
+            Self::apply_view(enc, [0, 0]);
+        }
+        self.swap_graphics_pipeline(&own);
+        true
+    }
+
+    /// Another pipeline without what `SetPipelineState` resets.
+    pub(crate) fn swap_graphics_pipeline(&mut self, pipeline: &GraphicsPipeline) {
+        let bias = self.graphics.depth_bias;
+        self.set_graphics_pipeline(pipeline);
+        if let Some([bias, slope, clamp]) = bias {
+            self.set_depth_bias(bias, clamp, slope);
+        }
     }
 
     /// `SetGraphicsRootSignature`: graphics root arguments start over in `rs`'s layout, with
@@ -1322,6 +1907,7 @@ impl CommandList {
         }
         let layout = rs.layout();
         self.set_root_layout_for(Bind::Graphics, layout.size as usize);
+        self.set_root_twins(Bind::Graphics, layout);
         if let (Some(offset), Some(address)) = (layout.static_samplers, rs.static_sampler_table()) {
             self.set_root_argument_address_for(Bind::Graphics, offset, address);
         }
@@ -1329,9 +1915,115 @@ impl CommandList {
 
     /// `OMSetStencilRef`.
     pub fn set_stencil_ref(&mut self, value: u32) {
-        self.graphics.stencil_ref = value;
+        self.set_stencil_refs(value, value);
+    }
+
+    /// `OMSetFrontAndBackStencilRef`.
+    pub fn set_stencil_refs(&mut self, front: u32, back: u32) {
+        self.graphics.stencil_ref = (front, back);
         if let Some(enc) = self.render.as_deref() {
-            enc.setStencilReferenceValue(value);
+            enc.setStencilFrontReferenceValue_backReferenceValue(front, back);
+        }
+    }
+
+    /// `RSSetDepthBias`: in place of the bound pipeline's, until another is set.
+    pub fn set_depth_bias(&mut self, bias: f32, clamp: f32, slope: f32) {
+        self.graphics.depth_bias = Some([bias, slope, clamp]);
+        if let Some(enc) = self.render.as_deref() {
+            enc.setDepthBias_slopeScale_clamp(bias, slope, clamp);
+        }
+    }
+
+    /// `OMSetDepthBounds`, for pipelines that test them.
+    pub fn set_depth_bounds(&mut self, min: f32, max: f32) {
+        self.graphics.depth_bounds = Some((min, max));
+        if let (Some(enc), Some(true)) = (self.render.as_deref(), self.graphics.pipeline.as_ref().and_then(|p| p.depth_bounds)) {
+            enc.setDepthTestMinBound_maxBound(min, max);
+        }
+    }
+
+    /// `SetSamplePositions` with one pixel's pattern (tier 1): sixteenths of a pixel from its
+    /// centre. Empty: the standard pattern again.
+    pub fn set_sample_positions(&mut self, positions: &[(i8, i8)]) {
+        let at = |v: i8| (f32::from(v) / 16.0 + 0.5).clamp(0.0, 15.0 / 16.0);
+        let new: Vec<MTLSamplePosition> = positions.iter().map(|&(x, y)| MTLSamplePosition { x: at(x), y: at(y) }).collect();
+        let g = &mut self.graphics;
+        if g.sample_positions.iter().map(|p| (p.x, p.y)).ne(new.iter().map(|p| (p.x, p.y))) {
+            g.sample_positions = new;
+            g.pass_dirty = true; // fixed per pass in Metal
+        }
+    }
+
+    /// `BeginRenderPass`. Clears and discards become load actions as with any pass; what the
+    /// app says becomes of each target at the end (dropped, resolved) becomes its store action.
+    pub fn begin_d3d12_render_pass(&mut self, targets: &[PassTarget], depth: Option<&PassDepth>) {
+        let slots: Vec<Option<&Texture>> = targets.iter().map(|t| t.texture).collect();
+        self.set_render_target_slots(&slots, depth.map(|d| d.texture));
+        let mut state = PassState::default();
+        for t in targets {
+            let Some(tex) = t.texture else { continue };
+            match t.begin {
+                PassBegin::Clear(c) => self.clear_render_target(tex, c),
+                PassBegin::Discard => state.unneeded.push(tex.texture.clone()),
+                PassBegin::Preserve => {}
+            }
+            if !matches!(t.end, PassEnd::Preserve) {
+                state.ends.push((tex.texture.clone(), t.end.clone()));
+            }
+        }
+        if let Some(d) = depth {
+            if d.clear_depth.is_some() || d.clear_stencil.is_some() {
+                self.clear_depth_stencil(d.texture, d.clear_depth, d.clear_stencil);
+            } else if d.discard {
+                state.unneeded.push(d.texture.texture.clone());
+            }
+            state.drop_depth = d.drop;
+        }
+        // Its own Metal pass, even over targets an earlier one drew to: the actions differ.
+        self.graphics.pass_dirty = true;
+        self.graphics.pass = Some(state);
+    }
+
+    /// `EndRenderPass`.
+    pub fn end_d3d12_render_pass(&mut self) {
+        let Some(pass) = &self.graphics.pass else { return };
+        let (resolves, opened) = (pass.ends.iter().any(|(_, e)| matches!(e, PassEnd::Resolve { .. })), pass.opened);
+        // A pass with no draws still clears and resolves.
+        if resolves || (!opened && !self.graphics.pending.is_empty()) {
+            self.ensure_pass();
+        }
+        if let Some(p) = &mut self.graphics.pass {
+            p.ending = true;
+        }
+        self.end_render_pass();
+        self.graphics.pass = None;
+        self.graphics.pass_dirty = true;
+    }
+
+    /// Settles the store actions the open pass left for its end. Between the pieces of a D3D12
+    /// render pass (a barrier or query split it) everything is stored.
+    pub(crate) fn settle_stores(&mut self) {
+        let (Some(enc), Some(pass)) = (self.render.as_deref(), &self.graphics.pass) else { return };
+        for (i, t) in self.graphics.targets.iter().enumerate() {
+            let Some(end) = t.as_ref().and_then(|t| pass.end_of(t)) else { continue };
+            let action = match end {
+                _ if !pass.ending => MTLStoreAction::Store,
+                PassEnd::Preserve => MTLStoreAction::Store,
+                PassEnd::Discard => MTLStoreAction::DontCare,
+                PassEnd::Resolve { keep: true, .. } => MTLStoreAction::StoreAndMultisampleResolve,
+                PassEnd::Resolve { .. } => MTLStoreAction::MultisampleResolve,
+            };
+            // SAFETY: an attachment of this pass, made with an unknown store action.
+            unsafe { enc.setColorStoreAction_atIndex(action, i) };
+        }
+        let action = if pass.ending { MTLStoreAction::DontCare } else { MTLStoreAction::Store };
+        if let Some(d) = &self.graphics.depth {
+            if pass.drop_depth.0 {
+                enc.setDepthStoreAction(action);
+            }
+            if pass.drop_depth.1 && has_stencil(d) {
+                enc.setStencilStoreAction(action);
+            }
         }
     }
 
@@ -1451,7 +2143,7 @@ impl CommandList {
             return;
         }
         if let Some(enc) = self.render.as_deref() {
-            Self::apply_scissors(enc, &list);
+            Self::apply_scissors(enc, &list, self.graphics.pass_size);
         }
         self.graphics.scissors = list;
     }
@@ -1463,8 +2155,7 @@ impl CommandList {
             return false;
         }
         if let Some(address) = self.snapshot_root_arguments(Bind::Graphics) {
-            // SAFETY: the snapshot lives in this list's resident ring.
-            unsafe { self.render_table.setAddress_atIndex(address, TOP_LEVEL_SLOT) };
+            self.bind_graphics_roots(address);
         }
         self.restore_vertex_slots();
         if let (true, Some((args, index_type))) = (self.draw_params, params) {
@@ -1483,15 +2174,141 @@ impl CommandList {
         true
     }
 
+    /// Graphics root arguments for the draws that follow.
+    pub(crate) fn bind_graphics_roots(&self, address: u64) {
+        for table in [Some(&self.render_table), self.ordered.as_ref()].into_iter().flatten() {
+            // SAFETY: the snapshot lives in this list's resident ring.
+            unsafe { table.setAddress_atIndex(address, TOP_LEVEL_SLOT) };
+        }
+    }
+
+    /// Gives the fragment stage of the open pass its own argument table, or the common one back.
+    ///
+    /// Converted shaders order their accesses to rasterizer-ordered views by writing to a buffer
+    /// in a raster order group, whose address they find where vertex shaders look for the draw's
+    /// index type.
+    fn order_fragments(&mut self, ordered: bool) {
+        if self.graphics.fragments_ordered == ordered {
+            return;
+        }
+        let Some(enc) = self.render.clone() else { return }; // opening one asks again
+        if ordered && self.ordered.is_none() {
+            let desc = objc2_metal::MTL4ArgumentTableDescriptor::new();
+            desc.setMaxBufferBindCount(DRAW_UNIFORMS_SLOT + 1);
+            let Ok(table) = self.metal_device().newArgumentTableWithDescriptor_error(&desc) else {
+                invalid!("no argument table for rasterizer-ordered views: they go unordered");
+                return;
+            };
+            let ring = crate::metal4::ring(&mut self.ring);
+            let written = ring.push(&[0; 16], 16);
+            let pointer = ring.push(&written.to_le_bytes(), 16);
+            let slots = [
+                (shader::VIEW_HEAP_SLOT, self.root_address(shader::VIEW_HEAP_SLOT)),
+                (shader::SAMPLER_HEAP_SLOT, self.root_address(shader::SAMPLER_HEAP_SLOT)),
+                (DRAW_UNIFORMS_SLOT, pointer),
+            ];
+            for (slot, address) in slots.into_iter().filter(|(_, address)| *address != 0) {
+                // SAFETY: this list's resident ring, and heaps, which are resident.
+                unsafe { table.setAddress_atIndex(address, slot) };
+            }
+            self.ordered = Some(table);
+            if let Some((roots, _)) = self.current_root_arguments(Bind::Graphics) {
+                self.bind_graphics_roots(roots);
+            }
+        }
+        let table = self.ordered.as_ref().filter(|_| ordered).unwrap_or(&self.render_table);
+        enc.setArgumentTable_atStages(table, MTLRenderStages::Fragment);
+        self.graphics.fragments_ordered = ordered;
+    }
+
+    /// The pipeline's threadgroup sizes, if it's a mesh pipeline.
+    pub(crate) fn mesh_sizes(&self) -> Option<[MTLSize; 2]> {
+        self.graphics.pipeline.as_ref().and_then(|p| p.mesh)
+    }
+
+    /// `DispatchMesh`.
+    pub fn dispatch_mesh(&mut self, groups: [u32; 3]) {
+        if self.each_view(|l| l.dispatch_mesh(groups)) {
+            return;
+        }
+        trace!("DispatchMesh({groups:?})");
+        let Some([object, mesh]) = self.mesh_sizes() else {
+            invalid!("DispatchMesh with no mesh shader pipeline: skipped");
+            return;
+        };
+        if self.predicate.is_some() && self.predicated(crate::indirect::IndirectArgument::DispatchMesh, &groups) {
+            return;
+        }
+        if groups.contains(&0) || !self.prepare_draw(None) {
+            return;
+        }
+        self.render().drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup(size3(groups), object, mesh);
+        self.crumb_draw("DispatchMesh", &[groups[0], groups[1], groups[2], 0, 0]);
+    }
+
+    /// Whether the pipeline can't take a plain draw (logged).
+    fn needs_dispatch_mesh(&self) -> bool {
+        let mesh = self.mesh_sizes().is_some();
+        if mesh {
+            invalid!("a draw with a mesh shader pipeline: skipped");
+        }
+        mesh
+    }
+
+    /// Streams a draw out, if the pipeline does. Whether to draw it as well.
+    fn stream_out(&mut self, args: &[u32; 5], indexed: Option<(u64, MTLIndexType)>) -> bool {
+        let Some(capture) = self.graphics.pipeline.as_ref().and_then(|p| p.capture.clone()) else { return true };
+        match &*capture {
+            crate::stream_out::Capture::Vertices { rasterizes, .. } => {
+                self.stream_vertices(&capture, args, indexed);
+                *rasterizes
+            }
+            crate::stream_out::Capture::Geometry { .. } | crate::stream_out::Capture::Conservative { .. } => {
+                self.stream_geometry(&capture, args, indexed);
+                false
+            }
+        }
+    }
+
+    /// The size of each viewport, for [`crate::conservative`]'s mesh functions.
+    pub(crate) fn bind_viewport_sizes(&mut self) {
+        let mut sizes = [0u8; 16 * 8];
+        for i in 0..16 {
+            // Shaders that don't pick a viewport use the first; without one, nothing's drawn.
+            let (w, h) = self.graphics.viewports.get(i).map_or((1.0, 1.0), |v| (v.width as f32, v.height as f32));
+            sizes[8 * i..8 * i + 4].copy_from_slice(&w.to_le_bytes());
+            sizes[8 * i + 4..8 * i + 8].copy_from_slice(&h.to_le_bytes());
+        }
+        let at = crate::metal4::ring(&mut self.ring).push(&sizes, 16);
+        // SAFETY: the resident ring.
+        unsafe { self.render_table.setAddress_atIndex(at, crate::conservative::VIEWPORTS_SLOT) };
+        self.graphics.slot1_replaced = true;
+    }
+
+    /// The bound primitive topology, as [`ir_primitive`] has it.
+    pub(crate) fn ir_topology(&self) -> Option<(u8, u32, u32)> {
+        ir_primitive(self.graphics.topology)
+    }
+
     /// `DrawInstanced`.
     pub fn draw(&mut self, vertices: usize, instances: usize, first_vertex: usize, first_instance: usize) {
+        if self.each_view(|l| l.draw(vertices, instances, first_vertex, first_instance)) {
+            return;
+        }
         trace!("DrawInstanced({vertices}, {instances}, {first_vertex}, {first_instance})");
         let args = [vertices as u32, instances as u32, first_vertex as u32, first_instance as u32, 0];
+        if self.needs_dispatch_mesh() {
+            return;
+        }
+        self.count_draw(&args);
+        if !self.stream_out(&args, None) {
+            return;
+        }
         if self.predicate.is_some() && self.predicated(crate::indirect::IndirectArgument::Draw, &args[..4]) {
             return;
         }
         if let Some(g) = self.graphics.pipeline.as_ref().and_then(|p| p.geometry) {
-            self.draw_geometry(g, &args, None);
+            self.draw_geometry(g, &args, None, None);
             return;
         }
         if !self.prepare_draw(Some((&args, 0))) {
@@ -1513,6 +2330,12 @@ impl CommandList {
 
     /// `DrawIndexedInstanced`.
     pub fn draw_indexed(&mut self, indices: usize, instances: usize, first_index: usize, base_vertex: i32, first_instance: usize) {
+        if self.each_view(|l| l.draw_indexed(indices, instances, first_index, base_vertex, first_instance)) {
+            return;
+        }
+        if self.needs_dispatch_mesh() {
+            return;
+        }
         if self.predicate.is_some()
             && self.index.is_some()
             && self.predicated(
@@ -1532,8 +2355,12 @@ impl CommandList {
         }
         trace!("DrawIndexedInstanced({indices}, {instances}, {first_index}, {base_vertex}, {first_instance}) indices at {address:#x} predicated {}", self.predicate.is_some());
         let args = [indices as u32, instances as u32, first_index as u32, base_vertex as u32, first_instance as u32];
+        self.count_draw(&args);
+        if !self.stream_out(&args, Some((address, ty))) {
+            return;
+        }
         if let Some(g) = self.graphics.pipeline.as_ref().and_then(|p| p.geometry) {
-            self.draw_geometry(g, &args, Some((address, ty)));
+            self.draw_geometry(g, &args, Some((address, ty)), None);
             return;
         }
         // The IR index type is Metal's plus one (`IRMetalIndexToIRIndex`).
@@ -1589,8 +2416,8 @@ impl CommandList {
 /// `IRRuntimeDrawInfo`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
-struct DrawInfo {
-    index_type: u16,
+pub(crate) struct DrawInfo {
+    pub(crate) index_type: u16,
     primitive_topology: u8,
     threads_per_patch: u8,
     max_input_primitives_per_mesh_threadgroup: u16,
@@ -1599,7 +2426,29 @@ struct DrawInfo {
     gs_instance_count: u16,
     patches_per_object_threadgroup: u16,
     input_control_points_per_patch: u16,
-    index_buffer: u64,
+    pub(crate) index_buffer: u64,
+}
+
+impl DrawInfo {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        // SAFETY: plain old data without padding.
+        unsafe { std::slice::from_raw_parts((self as *const Self).cast::<u8>(), size_of::<Self>()) }
+    }
+}
+
+/// How an emulated pipeline's draws go.
+pub(crate) struct Emulation {
+    /// Without the index buffer.
+    pub info: DrawInfo,
+    /// Vertices or indices an object threadgroup takes, and those it shares with the next.
+    pub vertices: u32,
+    pub overlap: u32,
+    /// The fewest that draw anything.
+    pub least: u32,
+    pub object: MTLSize,
+    pub mesh: MTLSize,
+    /// The tessellator's tables (0: it has none), if this is tessellation.
+    tables: Option<u64>,
 }
 
 const _: () = assert!(size_of::<DrawInfo>() == 24 && size_of::<VertexBuffer>() == 16);
@@ -1621,149 +2470,157 @@ fn ir_primitive(topology: u32) -> Option<(u8, u32, u32)> {
 }
 
 impl CommandList {
-    /// A draw through an emulated geometry pipeline, as `IRRuntime4Draw(Indexed)PrimitivesGeometryEmulation`
-    /// does it: object threadgroups run the vertex shader over batches of primitives, each
-    /// handing its vertices to mesh threadgroups that run the geometry shader.
-    ///
-    /// `args` are D3D12's draw arguments (`IRRuntimeDrawParams`), `indexed` the index buffer.
-    fn draw_geometry(&mut self, g: GeometryDraw, args: &[u32; 5], indexed: Option<(u64, MTLIndexType)>) {
+    /// How to draw through an emulated pipeline with the bound topology; `None` if it can't.
+    pub(crate) fn emulation(&self, g: GeometryDraw) -> Option<Emulation> {
+        let max_in = g.max_input_primitives.max(1);
+        let mesh = MTLSize { width: max_in as usize, height: 1, depth: 1 };
         if let Some(t) = g.tessellation {
-            self.draw_patches(g, t, args, indexed);
-            return;
+            let points = t.control_points.max(1);
+            // D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST is 33.
+            if self.graphics.topology != 32 + points {
+                unsupported!("tessellation draw with topology {} for {points}-point patches: skipped", self.graphics.topology);
+                return None;
+            }
+            let patches = t.patches_per_object_threadgroup.max(1);
+            // Vertices that primitives of a mesh threadgroup share with the next one's.
+            let shared = match t.output_primitive {
+                1 => 0,
+                2 => 1,
+                _ => 2,
+            };
+            let vertices = patches * points;
+            let info = DrawInfo {
+                index_type: 0,
+                // Every patch list is IRRuntimePrimitiveTypeTriangle to the runtime.
+                primitive_topology: 3,
+                threads_per_patch: t.threads_per_patch as u8,
+                max_input_primitives_per_mesh_threadgroup: max_in as u16,
+                object_threadgroup_vertex_stride: vertices as u16,
+                mesh_threadgroup_primitive_stride: max_in.saturating_sub(shared) as u16,
+                gs_instance_count: g.gs_instances as u16,
+                patches_per_object_threadgroup: patches as u16,
+                input_control_points_per_patch: points as u16,
+                index_buffer: 0,
+            };
+            let object = MTLSize { width: (patches * t.threads_per_patch.max(1)) as usize, height: 1, depth: 1 };
+            return Some(Emulation { info, vertices, overlap: 0, least: points, object, mesh, tables: Some(t.tables) });
         }
-        let (count, instances) = (args[0], args[1]);
         let Some((primitive, per_primitive, overlap)) = ir_primitive(self.graphics.topology) else {
             unsupported!("geometry shader draw with primitive topology {}: skipped", self.graphics.topology);
-            return;
+            return None;
         };
-        if count <= overlap || instances == 0 || crate::log::skipped("gs") || !self.ensure_pass() {
-            return;
-        }
-        // Bound whether or not they changed: an earlier snapshot (for an indirect kernel, say)
-        // can leave them clean but unbound.
-        if let Some((address, _)) = self.current_root_arguments(Bind::Graphics) {
-            // SAFETY: the snapshot lives in this list's resident ring.
-            unsafe { self.render_table.setAddress_atIndex(address, TOP_LEVEL_SLOT) };
-        }
-
         // The draw's batches, from the payload an object threadgroup can pass to its mesh
         // threadgroups (16 KB, 32 of it metadata) and Metal's limits.
-        let max_in = g.max_input_primitives.max(1);
-        let by_payload = ((16384 - 32) / g.vertex_size.max(1)) / per_primitive * per_primitive;
+        // A strip's batch has the vertices it shares with the next one too.
+        let by_payload = (16236 / g.vertex_size.max(1)).saturating_sub(overlap) / per_primitive * per_primitive;
         let batch = (by_payload / per_primitive).min(1024 * max_in).min(256 / per_primitive).max(1);
-        let stride = batch * per_primitive;
+        let vertices = batch * per_primitive;
         let info = DrawInfo {
-            // The IR index type is Metal's plus one; 0 is a draw without indices.
-            index_type: indexed.map_or(0, |(_, ty)| ty.0 as u16 + 1),
+            index_type: 0,
             primitive_topology: primitive,
             threads_per_patch: per_primitive as u8,
             max_input_primitives_per_mesh_threadgroup: max_in as u16,
-            object_threadgroup_vertex_stride: stride as u16,
+            object_threadgroup_vertex_stride: vertices as u16,
             mesh_threadgroup_primitive_stride: max_in as u16,
             // Not the draw's instances, as Apple's runtime header has it: the object shader runs
             // for each of those, and multiplies by this, so N instances would draw N times each.
             gs_instance_count: g.gs_instances as u16,
             patches_per_object_threadgroup: batch as u16,
             input_control_points_per_patch: per_primitive as u16,
-            index_buffer: indexed.map_or(0, |(address, _)| address),
+            index_buffer: 0,
         };
-        let mut bytes = [0u8; 48];
-        for (i, v) in args.iter().enumerate() {
-            bytes[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
-        }
-        // SAFETY: plain old data, 24 bytes.
-        bytes[24..].copy_from_slice(unsafe { std::slice::from_raw_parts((&raw const info).cast::<u8>(), 24) });
-        let ring = crate::metal4::ring(&mut self.ring);
-        let at = ring.push(&bytes, 16);
-        let n = self.graphics.vertex_buffer_count.max(1);
-        // SAFETY: plain old data.
-        let table = unsafe { std::slice::from_raw_parts(self.graphics.vertex_buffers.as_ptr().cast::<u8>(), n * 16) };
-        let buffers = ring.push(table, 16);
-        // SAFETY: all three live in the resident ring.
-        unsafe {
-            self.render_table.setAddress_atIndex(at, DRAW_ARGUMENTS_SLOT);
-            self.render_table.setAddress_atIndex(at + 24, DRAW_UNIFORMS_SLOT);
-            self.render_table.setAddress_atIndex(buffers, VERTEX_BUFFER_SLOT);
-        }
-        self.graphics.slot0_replaced = true;
-        let groups = MTLSize { width: (count - overlap).div_ceil(stride) as usize, height: instances as usize, depth: 1 };
-        let object = MTLSize { width: (stride + overlap) as usize, height: 1, depth: 1 };
-        let mesh = MTLSize { width: max_in as usize, height: 1, depth: 1 };
-        self.render().drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup(groups, object, mesh);
-        self.crumb_draw("geometry draw", args);
+        let object = MTLSize { width: (vertices + overlap) as usize, height: 1, depth: 1 };
+        Some(Emulation { info, vertices, overlap, least: overlap + 1, object, mesh, tables: None })
     }
-}
 
-impl CommandList {
-    /// A draw of patches through an emulated tessellation pipeline, as
-    /// `IRRuntimeDraw(Indexed)PatchesTessellationEmulation` does it: object threadgroups run the
-    /// vertex and hull shaders over batches of patches, mesh threadgroups the tessellator and
-    /// domain shader.
-    fn draw_patches(&mut self, g: GeometryDraw, t: TessellationDraw, args: &[u32; 5], indexed: Option<(u64, MTLIndexType)>) {
-        let (count, instances) = (args[0], args[1]);
-        let points = t.control_points.max(1);
-        // D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST is 33.
-        if self.graphics.topology != 32 + points {
-            unsupported!("tessellation draw with topology {} for {points}-point patches: skipped", self.graphics.topology);
-            return;
+    /// Binds what all of an emulated pipeline's draws share, but for root arguments, in the open
+    /// pass.
+    pub(crate) fn bind_emulation(&mut self, e: &Emulation) {
+        if self.graphics.pipeline.as_ref().is_some_and(|p| p.conservative) {
+            self.bind_viewport_sizes();
         }
-        if count < points || instances == 0 || !self.ensure_pass() {
-            return;
+        self.graphics.slot0_replaced = true;
+        if let Some(tables) = e.tables {
+            self.graphics.slot1_replaced = true;
+            // SAFETY: the device's tables, which are resident; the converter's hull shader uses
+            // this much object threadgroup memory.
+            unsafe {
+                if tables != 0 {
+                    self.render_table.setAddress_atIndex(tables, TESSELLATOR_TABLES_SLOT);
+                }
+                self.render().setObjectThreadgroupMemoryLength_atIndex(15360, 0);
+            }
         }
-        if let Some((address, _)) = self.current_root_arguments(Bind::Graphics) {
+    }
+
+    /// Root arguments for the draws that follow through an emulated pipeline.
+    pub(crate) fn bind_emulated_roots(&self, e: &Emulation, address: u64) {
+        self.bind_graphics_roots(address);
+        if e.tables.is_some() {
+            // The converter's hull and domain shaders have the same root arguments elsewhere.
             // SAFETY: the snapshot lives in this list's resident ring.
-            unsafe { self.render_table.setAddress_atIndex(address, TOP_LEVEL_SLOT) };
+            unsafe { self.render_table.setAddress_atIndex(address, HULL_DOMAIN_SLOT) };
         }
-        let patches = t.patches_per_object_threadgroup.max(1);
-        let max_in = g.max_input_primitives.max(1);
-        let overlap = match t.output_primitive {
-            1 => 0,
-            2 => 1,
-            _ => 2,
-        };
-        let stride = patches * points;
+    }
+
+    /// Where an emulated draw's shaders find its arguments, `DrawInfo` and vertex buffers.
+    pub(crate) fn bind_emulated_draw(&self, args: u64, info: u64, buffers: u64) {
+        // SAFETY: all three live in the resident ring.
+        unsafe {
+            self.render_table.setAddress_atIndex(args, DRAW_ARGUMENTS_SLOT);
+            self.render_table.setAddress_atIndex(info, DRAW_UNIFORMS_SLOT);
+            self.render_table.setAddress_atIndex(buffers, VERTEX_BUFFER_SLOT);
+        }
+    }
+
+    /// The bound vertex buffers, as emulated pipelines read them.
+    pub(crate) fn vertex_buffer_table(&self, least: usize) -> &[u8] {
+        let n = self.graphics.vertex_buffer_count.max(1).max(least).min(31);
+        // SAFETY: plain old data.
+        unsafe { std::slice::from_raw_parts(self.graphics.vertex_buffers.as_ptr().cast::<u8>(), n * 16) }
+    }
+
+    /// A draw through an emulated pipeline: with a geometry shader, as
+    /// `IRRuntime4Draw(Indexed)PrimitivesGeometryEmulation` does it, object threadgroups run the
+    /// vertex shader over batches of primitives, each handing its vertices to mesh threadgroups
+    /// that run the geometry shader. With tessellation, as
+    /// `IRRuntimeDraw(Indexed)PatchesTessellationEmulation` does it, object threadgroups run the
+    /// vertex and hull shaders over batches of patches, and mesh threadgroups the tessellator,
+    /// domain shader and any geometry shader.
+    ///
+    /// `args` are D3D12's draw arguments (`IRRuntimeDrawParams`), `indexed` the index buffer.
+    ///
+    /// `roots`: root arguments other than the app's.
+    pub(crate) fn draw_geometry(&mut self, g: GeometryDraw, args: &[u32; 5], indexed: Option<(u64, MTLIndexType)>, roots: Option<u64>) {
+        let (count, instances) = (args[0], args[1]);
+        let Some(e) = self.emulation(g) else { return };
+        if count < e.least || instances == 0 || crate::log::skipped("gs") || !self.ensure_pass() {
+            return;
+        }
+        // Bound whether or not they changed: an earlier snapshot (for an indirect kernel, say)
+        // can leave them clean but unbound.
+        if let Some(address) = roots.or_else(|| self.current_root_arguments(Bind::Graphics).map(|(address, _)| address)) {
+            self.bind_emulated_roots(&e, address);
+        }
+        self.bind_emulation(&e);
         let info = DrawInfo {
+            // The IR index type is Metal's plus one; 0 is a draw without indices.
             index_type: indexed.map_or(0, |(_, ty)| ty.0 as u16 + 1),
-            // Every patch list is IRRuntimePrimitiveTypeTriangle to the runtime.
-            primitive_topology: 3,
-            threads_per_patch: t.threads_per_patch as u8,
-            max_input_primitives_per_mesh_threadgroup: max_in as u16,
-            object_threadgroup_vertex_stride: stride as u16,
-            mesh_threadgroup_primitive_stride: max_in.saturating_sub(overlap) as u16,
-            gs_instance_count: 1,
-            patches_per_object_threadgroup: patches as u16,
-            input_control_points_per_patch: points as u16,
             index_buffer: indexed.map_or(0, |(address, _)| address),
+            ..e.info
         };
         let mut bytes = [0u8; 48];
         for (i, v) in args.iter().enumerate() {
             bytes[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
         }
-        // SAFETY: plain old data, 24 bytes.
-        bytes[24..].copy_from_slice(unsafe { std::slice::from_raw_parts((&raw const info).cast::<u8>(), 24) });
+        bytes[24..].copy_from_slice(info.bytes());
+        let table = self.vertex_buffer_table(0).to_vec();
         let ring = crate::metal4::ring(&mut self.ring);
-        let at = ring.push(&bytes, 16);
-        let n = self.graphics.vertex_buffer_count.max(1);
-        // SAFETY: plain old data.
-        let table = unsafe { std::slice::from_raw_parts(self.graphics.vertex_buffers.as_ptr().cast::<u8>(), n * 16) };
-        let buffers = ring.push(table, 16);
-        // SAFETY: all three live in the resident ring.
-        unsafe {
-            self.render_table.setAddress_atIndex(at, DRAW_ARGUMENTS_SLOT);
-            self.render_table.setAddress_atIndex(at + 24, DRAW_UNIFORMS_SLOT);
-            self.render_table.setAddress_atIndex(buffers, VERTEX_BUFFER_SLOT);
-            self.render_table.setAddress_atIndex(t.tables, TESSELLATOR_TABLES_SLOT);
-        }
-        self.graphics.slot0_replaced = true;
-        self.graphics.slot1_replaced = true;
-        let groups = MTLSize { width: count.div_ceil(stride) as usize, height: instances as usize, depth: 1 };
-        let object = MTLSize { width: (patches * t.threads_per_patch.max(1)) as usize, height: 1, depth: 1 };
-        let mesh = MTLSize { width: max_in as usize, height: 1, depth: 1 };
-        let enc = self.render();
-        // SAFETY: the converter's hull shader uses this much object threadgroup memory.
-        unsafe { enc.setObjectThreadgroupMemoryLength_atIndex(15360, 0) };
-        enc.drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup(groups, object, mesh);
-        self.crumb_draw("tessellation draw", args);
+        let (at, buffers) = (ring.push(&bytes, 16), ring.push(&table, 16));
+        self.bind_emulated_draw(at, at + 24, buffers);
+        let groups = MTLSize { width: (count - e.overlap).div_ceil(e.vertices) as usize, height: instances as usize, depth: 1 };
+        self.render().drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup(groups, e.object, e.mesh);
+        self.crumb_draw(if e.tables.is_some() { "tessellation draw" } else { "geometry draw" }, args);
     }
 }
 
@@ -1873,6 +2730,7 @@ mod tests {
             depth_stencil: p.depth_stencil,
             sample_count: 1,
             topology_type: 3,
+            view: false,
             rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
         })
         .unwrap()
@@ -1925,6 +2783,7 @@ mod tests {
             depth_stencil: DepthStencil::default(),
             sample_count: 1,
             topology_type: 3,
+            view: false,
             rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
         })
         .unwrap()
@@ -1976,6 +2835,29 @@ mod tests {
         }
     }
 
+    /// Saves what the converter makes of a vertex and geometry shader: `GS_OUT` is a directory.
+    #[test]
+    #[ignore = "a tool"]
+    fn saves_a_geometry_pair() {
+        let Some((_dev, rs)) = device() else { return };
+        let layout = match std::env::var("GS_INPUT") {
+            Ok(name) => vec![element(&name, 41)],
+            Err(_) => vec![element("POSITION", 16), element("COLOR", 2)],
+        };
+        let read = |name: &str, or: &[u8]| std::env::var(name).map_or(or.to_vec(), |p| std::fs::read(p).unwrap());
+        let alone = shader::convert_object_vertex(&read("GS_VS", GS_VS), &layout, Some(&rs.converter)).unwrap();
+        let out = std::path::PathBuf::from(std::env::var("GS_OUT").unwrap());
+        std::fs::write(out.join("object.metallib"), &alone.vertex.metallib).unwrap();
+        std::fs::write(out.join("stage_in.metallib"), &alone.stage_in).unwrap();
+        if std::env::var_os("GS_VS").is_some() {
+            return;
+        }
+        let shaders = shader::convert_geometry(&read("GS_VS", GS_VS), &read("GS_GS", GS_GS), &layout, Some(&rs.converter)).unwrap();
+        std::fs::write(out.join("vs.metallib"), &shaders.vertex.metallib).unwrap();
+        std::fs::write(out.join("gs.metallib"), &shaders.geometry.metallib).unwrap();
+        println!("{} bytes per vertex, {} primitives", shaders.vertex_output_size, shaders.max_input_primitives);
+    }
+
     /// Each instance of an instanced draw through a geometry shader draws once, and a geometry
     /// shader's own instances (`[instance(3)]`) once each. Blending adds up what's drawn.
     #[test]
@@ -1998,6 +2880,7 @@ mod tests {
                     depth_stencil: DepthStencil::default(),
                     sample_count: 1,
                     topology_type: 3,
+                    view: false,
                     rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
                 })
                 .unwrap();
@@ -2037,6 +2920,7 @@ mod tests {
                 depth_stencil: DepthStencil::default(),
                 sample_count: 1,
                 topology_type: 3,
+                view: false,
                 rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
             })
             .unwrap();
@@ -2341,6 +3225,7 @@ mod tests {
                 depth_stencil: DepthStencil::default(),
                 sample_count: 4,
                 topology_type: 3,
+                view: false,
                 rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
             })
             .unwrap();
@@ -2580,6 +3465,7 @@ mod tests {
                 depth_stencil: DepthStencil { depth_enable: false, ..DepthStencil::default() },
                 sample_count: 1,
                 topology_type: 3,
+                view: false,
                 rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
             })
             .unwrap();
@@ -2663,6 +3549,7 @@ mod tests {
                     depth_stencil: DepthStencil::default(),
                     sample_count: 1,
                     topology_type: 3,
+                    view: false,
                     rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
                 })
                 .unwrap();

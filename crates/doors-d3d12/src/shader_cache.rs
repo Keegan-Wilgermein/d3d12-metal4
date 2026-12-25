@@ -114,7 +114,7 @@ pub(crate) fn root_signature_key(rs: &crate::root_signature::RootSignature) -> K
     Sha256::digest(format!("{rs:?}").as_bytes()).into()
 }
 
-fn dir() -> Option<PathBuf> {
+pub(crate) fn dir() -> Option<PathBuf> {
     if let Some(d) = DIR_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return d;
     }
@@ -251,8 +251,16 @@ fn decode(bytes: &[u8]) -> Option<Converted> {
     let stage = match r.u32()? {
         1 => Stage::Vertex,
         2 => Stage::Fragment,
+        5 => Stage::Mesh,
+        6 => Stage::Amplification,
         7 => Stage::Geometry,
         8 => Stage::Compute,
+        9 => Stage::ClosestHit,
+        10 => Stage::Intersection,
+        11 => Stage::AnyHit,
+        12 => Stage::Miss,
+        13 => Stage::RayGeneration,
+        14 => Stage::Callable,
         _ => return None,
     };
     let has_tg = r.u32()? != 0;

@@ -17,5 +17,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-metal = { version = "0.3.2", features = ["dispatch2"] }
 dispatch2 = "0.3"
 block2 = "0.6"
-objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CAMetalLayer", "CALayer", "objc2-metal", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CAMetalLayer", "CALayer", "CAEDRMetadata", "objc2-metal", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColorSpace"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }

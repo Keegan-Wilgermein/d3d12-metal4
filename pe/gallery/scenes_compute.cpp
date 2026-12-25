@@ -317,6 +317,140 @@ struct ExecuteIndirect : Scene {
 };
 SCENE(ExecuteIndirect);
 
+static const char *INDIRECT_FETCH_SRC = R"HLSL(
+#define RS "RootFlags(ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT), RootConstants(num32BitConstants=1, b0)"
+uint color : register(b0);
+struct V { float4 pos : SV_Position; };
+V vs(float2 p : POSITION) { V v; v.pos = float4(p.x / 32 - 1, 1 - p.y / 8, 0.5, 1); return v; }
+float4 ps() : SV_Target { return float4(color & 255, color >> 8 & 255, color >> 16 & 255, 255) / 255; }
+[maxvertexcount(3)] void gs(triangle V v[3], inout TriangleStream<V> s) { for (uint i = 0; i < 3; i++) s.Append(v[i]); }
+struct C { float edge[3] : SV_TessFactor; float inside : SV_InsideTessFactor; };
+C constants(InputPatch<V, 3> p) { C c; c.edge[0] = c.edge[1] = c.edge[2] = c.inside = 3; return c; }
+[domain("tri")] [partitioning("integer")] [outputtopology("triangle_cw")] [outputcontrolpoints(3)] [patchconstantfunc("constants")]
+V hs(InputPatch<V, 3> p, uint i : SV_OutputControlPointID) { return p[i]; }
+[domain("tri")] V ds(C c, const OutputPatch<V, 3> p, float3 at : SV_DomainLocation)
+{
+    V v; v.pos = p[0].pos * at.x + p[1].pos * at.y + p[2].pos * at.z; return v;
+}
+)HLSL";
+
+struct IndirectBuffers : Checks {
+    IndirectBuffers()
+        : Checks("ExecuteIndirect of buffers", "compute",
+                 "Commands with their own vertex and index buffers; indirect and predicated draws through geometry shaders and tessellation") {}
+    std::string run() override
+    {
+        ID3D12RootSignature *rs = root_signature(INDIRECT_FETCH_SRC);
+        D3D12_INDIRECT_ARGUMENT_DESC a[4] = {};
+        a[0].Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT;
+        a[0].Constant = {0, 0, 1};
+        a[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW;
+        a[2].Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW;
+        a[3].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+        /* A constant, the views, and the draw, with 4 bytes of padding at the end. */
+        struct Indexed { UINT color; UINT vb[4], ib[4]; D3D12_DRAW_INDEXED_ARGUMENTS draw; };
+        struct Plain { UINT color; D3D12_DRAW_ARGUMENTS draw; };
+        ID3D12CommandSignature *with_buffers = nullptr, *plain = nullptr;
+        D3D12_COMMAND_SIGNATURE_DESC sd = {sizeof(Indexed), 4, a, 0};
+        if (FAILED(g.dev->CreateCommandSignature(&sd, rs, IID_PPV_ARGS(&with_buffers)))) return "a signature with buffers";
+        a[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW;
+        sd = {sizeof(Plain), 2, a, 0};
+        if (FAILED(g.dev->CreateCommandSignature(&sd, rs, IID_PPV_ARGS(&plain)))) return "a signature";
+
+        D3D12_INPUT_ELEMENT_DESC layout = {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0};
+        Blob vs = compile(INDIRECT_FETCH_SRC, "vs", "vs_6_0"), ps = compile(INDIRECT_FETCH_SRC, "ps", "ps_6_0");
+        Blob gs = compile(INDIRECT_FETCH_SRC, "gs", "gs_6_0"), hs = compile(INDIRECT_FETCH_SRC, "hs", "hs_6_0"), ds = compile(INDIRECT_FETCH_SRC, "ds", "ds_6_0");
+        const char *kinds[] = {"a vertex shader", "a geometry shader", "tessellation"};
+        ID3D12PipelineState *psos[3];
+        for (int i = 0; i < 3; i++) {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC d = pso_desc(rs, vs, ps, COLOR_FORMAT, i == 2 ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE);
+            d.InputLayout = {&layout, 1};
+            d.DSVFormat = DXGI_FORMAT_UNKNOWN;
+            d.DepthStencilState = {};
+            d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+            if (i == 1) d.GS = gs.code();
+            if (i == 2) d.HS = hs.code(), d.DS = ds.code();
+            psos[i] = graphics_pso(d);
+            check(psos[i] != nullptr, std::string("a pipeline of ") + kinds[i], g.error);
+            if (!psos[i]) return "";
+        }
+        /* Three columns 16 pixels wide, each a buffer of its own: two triangles by 16-bit indices, or 32-bit ones. */
+        const uint32_t colors[3] = {COL(255, 0, 0), COL(0, 255, 0), COL(0, 0, 255)};
+        const uint16_t short_indices[] = {9, 0, 1, 2, 2, 1, 3};
+        const uint32_t long_indices[] = {0, 1, 2, 2, 1, 3};
+        ID3D12Resource *ib16 = upload(short_indices, sizeof short_indices), *ib32 = upload(long_indices, sizeof long_indices);
+        Indexed indexed[3];
+        Plain draws[3];
+        float lists[3][6][2];
+        for (int i = 0; i < 3; i++) {
+            float x = i * 20.0f + 2, corner[4][2] = {{x, 0}, {x + 16, 0}, {x, 16}, {x + 16, 16}};
+            ID3D12Resource *vb = upload(corner, sizeof corner);
+            bool wide = i == 1;
+            ID3D12Resource *ib = wide ? ib32 : ib16;
+            D3D12_VERTEX_BUFFER_VIEW vv = {vb->GetGPUVirtualAddress(), sizeof corner, 8};
+            D3D12_INDEX_BUFFER_VIEW iv = {ib->GetGPUVirtualAddress(), wide ? (UINT)sizeof long_indices : (UINT)sizeof short_indices, wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT};
+            indexed[i].color = colors[i];
+            memcpy(indexed[i].vb, &vv, 16), memcpy(indexed[i].ib, &iv, 16);
+            indexed[i].draw = {6, 1, wide ? 0u : 1u, 0, 0};
+            draws[i] = {colors[i], {6, 1, (UINT)i * 6, 0}};
+            for (int k = 0; k < 6; k++) memcpy(lists[i][k], corner[long_indices[k]], 8);
+        }
+        ID3D12Resource *commands = upload(indexed, sizeof indexed), *others = upload(draws, sizeof draws), *all = upload(lists, sizeof lists);
+        const UINT two = 2;
+        const UINT64 predicates[2] = {0, 1};
+        ID3D12Resource *count = upload(&two, 4), *predicate = upload(predicates, sizeof predicates);
+        for (int i = 0; i < 3; i++) {
+            auto columns = [&](const std::string &what, uint32_t drawn, const std::function<void(ID3D12GraphicsCommandList *)> &fn) {
+                ID3D12Resource *rt = texture(tex_desc(COLOR_FORMAT, 64, 16, 1, 1, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET), D3D12_RESOURCE_STATE_RENDER_TARGET);
+                immediate([&](ID3D12GraphicsCommandList *l) {
+                    D3D12_CPU_DESCRIPTOR_HANDLE rtv = alloc_rtv();
+                    const float black[4] = {0, 0, 0, 1};
+                    D3D12_VERTEX_BUFFER_VIEW v = {all->GetGPUVirtualAddress(), sizeof lists, 8};
+                    g.dev->CreateRenderTargetView(rt, nullptr, rtv);
+                    l->ClearRenderTargetView(rtv, black, 0, nullptr);
+                    l->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+                    viewport(l, 0, 0, 64, 16);
+                    l->SetGraphicsRootSignature(rs);
+                    l->SetPipelineState(psos[i]);
+                    l->IASetPrimitiveTopology(i == 2 ? D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    l->IASetVertexBuffers(0, 1, &v);
+                    fn(l);
+                });
+                auto px = read_texture(rt, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                for (int c = 0; c < 3; c++) {
+                    uint32_t want = drawn >> c & 1 ? colors[c] : COL(0, 0, 0), bad = 0, got = 0;
+                    for (int p = 0; p < 256; p++)
+                        if (uint32_t at = px[(p / 16) * 64 + c * 20 + 2 + p % 16]; at != want) bad++, got = at;
+                    char text[80];
+                    snprintf(text, sizeof text, "%u pixels, like %08x, not %08x", bad, got, want);
+                    check(!bad, what + " of " + kinds[i] + ", column " + std::to_string(c), text);
+                }
+            };
+            columns("own buffers", 7, [&](ID3D12GraphicsCommandList *l) { l->ExecuteIndirect(with_buffers, 3, commands, 0, nullptr, 0); });
+            columns("own buffers, counted", 3, [&](ID3D12GraphicsCommandList *l) { l->ExecuteIndirect(with_buffers, 3, commands, 0, count, 0); });
+            columns("draws, counted", 3, [&](ID3D12GraphicsCommandList *l) { l->ExecuteIndirect(plain, 3, others, 0, count, 0); });
+            columns("predicated draws", 5, [&](ID3D12GraphicsCommandList *l) {
+                for (int c = 0; c < 3; c++) {
+                    l->SetPredication(predicate, c == 1 ? 0 : 8, D3D12_PREDICATION_OP_EQUAL_ZERO);
+                    l->SetGraphicsRoot32BitConstant(0, colors[c], 0);
+                    l->DrawInstanced(6, 1, c * 6, 0);
+                }
+                l->SetPredication(nullptr, 0, D3D12_PREDICATION_OP_EQUAL_ZERO);
+            });
+            /* The pipeline and buffers are the list's own again afterwards. */
+            columns("a plain draw after", 6, [&](ID3D12GraphicsCommandList *l) {
+                l->ExecuteIndirect(with_buffers, 1, commands, sizeof(Indexed), nullptr, 0);
+                D3D12_VERTEX_BUFFER_VIEW v = {all->GetGPUVirtualAddress(), sizeof lists, 8};
+                l->IASetVertexBuffers(0, 1, &v);
+                l->SetGraphicsRoot32BitConstant(0, colors[2], 0);
+                l->DrawInstanced(6, 1, 12, 0);
+            });
+        }
+        return "";
+    }
+};
+SCENE(IndirectBuffers);
+
 static std::string MIPS_SRC = with_show(SHOW_RS, R"HLSL(
 RWTexture2D<float4> dst : register(u0);
 Texture2D<float4> src : register(t1);

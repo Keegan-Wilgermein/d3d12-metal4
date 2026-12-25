@@ -16,7 +16,8 @@
 //!   queue barrier inside the pass orders the draws after it. Every split pass costs a
 //!   tile-based GPU a store and a reload of its targets, and games transition resources mid-pass
 //!   often (buffers uploaded for the next draws, textures from other passes).
-//! - A UAV barrier stays inside the open encoder, unless that encoder started after other work
+//! - A UAV barrier ends a render pass whose pixel shaders may have written to memory: Apple GPUs
+//!   can't wait for a pass's own pixel work inside it. Otherwise it stays inside the open encoder, unless that encoder started after other work
 //!   with no queue barrier between. Then the producer may be in that earlier encoder, so the
 //!   open one is ended and the next waits properly.
 //! - Each command list starts with a full queue barrier, as D3D12 drivers order whole
@@ -71,11 +72,44 @@ pub enum Barrier {
     /// `D3D12_RESOURCE_BARRIER_TYPE_ALIASING`, with the memory the resource coming into use
     /// takes.
     Aliasing { after: Aliased },
+    /// An enhanced barrier (`Barrier`), with its `D3D12_BARRIER_SYNC` scopes as stages
+    /// ([`sync_stages`]) and its accesses. Layouts mean nothing to Metal.
+    Enhanced { after: MTLStages, before: MTLStages, from: u32, to: u32, subject: Subject },
 }
+
+/// The Metal stages a `D3D12_BARRIER_SYNC` scope covers.
+pub fn sync_stages(sync: u32) -> MTLStages {
+    let geometry = VERTEX_WORK;
+    let mut s = MTLStages::empty();
+    for (bits, stages) in [
+        (0x1, MTLStages::All),
+        (0x2, geometry | MTLStages::Fragment),                          // DRAW
+        (0x4 | 0x8, geometry),                                          // INDEX_INPUT, VERTEX_SHADING
+        (0x10 | 0x20 | 0x40, MTLStages::Fragment),                      // PIXEL_SHADING, DEPTH_STENCIL, RENDER_TARGET
+        (0x80 | 0x100, MTLStages::Dispatch),                            // COMPUTE_SHADING, RAYTRACING
+        (0x200, MTLStages::Blit | MTLStages::Dispatch),                 // COPY (some copies are kernels)
+        (0x400, MTLStages::Fragment | MTLStages::Blit),                 // RESOLVE
+        (0x800, geometry | MTLStages::Dispatch),                        // EXECUTE_INDIRECT, PREDICATION
+        (0x1000, geometry | MTLStages::Fragment | MTLStages::Dispatch), // ALL_SHADING
+        (0x2000, geometry | MTLStages::Dispatch),                       // NON_PIXEL_SHADING
+        (0x8000, MTLStages::Dispatch | MTLStages::Blit),                // CLEAR_UNORDERED_ACCESS_VIEW
+        (0x4000 | 0x80_0000 | 0x100_0000, MTLStages::AccelerationStructure | MTLStages::Dispatch),
+        (0x70_0000 | 0x8000_0000, MTLStages::All), // video; the end of a SPLIT barrier
+    ] {
+        if sync & bits != 0 {
+            s |= stages;
+        }
+    }
+    s
+}
+
+/// Where D3D12's geometry work runs: vertex shaders, and the object and mesh stages of mesh
+/// pipelines (mesh shaders, and emulated geometry and tessellation).
+const VERTEX_WORK: MTLStages = MTLStages(MTLStages::Vertex.0 | MTLStages::Object.0 | MTLStages::Mesh.0);
 
 /// The Metal stages that access a resource in the given `D3D12_RESOURCE_STATES`.
 pub fn stages(state: u32) -> MTLStages {
-    let shaders = MTLStages::Vertex | MTLStages::Fragment | MTLStages::Dispatch;
+    let shaders = VERTEX_WORK | MTLStages::Fragment | MTLStages::Dispatch;
     if state == 0 {
         return MTLStages::All; // COMMON / PRESENT: anything may touch it
     }
@@ -88,18 +122,20 @@ pub fn stages(state: u32) -> MTLStages {
         }
     };
     has(0x1, shaders); // VERTEX_AND_CONSTANT_BUFFER (CBVs reach every stage)
-    has(0x2, MTLStages::Vertex); // INDEX_BUFFER
+    has(0x2, VERTEX_WORK); // INDEX_BUFFER
     has(0x4, MTLStages::Fragment); // RENDER_TARGET
-    has(0x8, shaders); // UNORDERED_ACCESS
+    let builds = crate::acceleration::build_stage();
+    has(0x8, shaders | builds); // UNORDERED_ACCESS (scratch memory too)
     has(0x10 | 0x20, MTLStages::Fragment); // DEPTH_WRITE, DEPTH_READ
-    has(0x40, MTLStages::Vertex | MTLStages::Dispatch); // NON_PIXEL_SHADER_RESOURCE
+    has(0x40, VERTEX_WORK | MTLStages::Dispatch | builds); // NON_PIXEL_SHADER_RESOURCE
     has(0x80, MTLStages::Fragment); // PIXEL_SHADER_RESOURCE
-    has(0x100, MTLStages::Vertex); // STREAM_OUT
-    has(0x200, MTLStages::Vertex | MTLStages::Dispatch); // INDIRECT_ARGUMENT
+    has(0x100, VERTEX_WORK | MTLStages::Dispatch); // STREAM_OUT
+    has(0x200, VERTEX_WORK | MTLStages::Dispatch); // INDIRECT_ARGUMENT
     has(0x400 | 0x800, MTLStages::Blit); // COPY_DEST, COPY_SOURCE
     has(0x1000 | 0x2000, MTLStages::Fragment | MTLStages::Blit); // RESOLVE_DEST, RESOLVE_SOURCE
+    has(0x40_0000, shaders | MTLStages::AccelerationStructure); // RAYTRACING_ACCELERATION_STRUCTURE
     if state & !known != 0 {
-        // Ray tracing, shading-rate and video states: not mapped stage by stage yet.
+        // Shading-rate and video states: not mapped stage by stage yet.
         crate::unsupported!("resource state bits {:#x}: ordered against all stages", state & !known);
         s = MTLStages::All;
     }
@@ -155,7 +191,8 @@ impl CommandList {
     pub fn resource_barrier(&mut self, barriers: &[Barrier]) {
         // Clears recorded before the barrier must happen before it.
         self.flush_clears();
-        let shaders = MTLStages::Vertex | MTLStages::Fragment | MTLStages::Dispatch;
+        let builds = crate::acceleration::build_stage();
+        let shaders = VERTEX_WORK | MTLStages::Fragment | MTLStages::Dispatch | builds;
         let (mut after, mut before, mut ends_pass, mut in_pass) = (MTLStages::empty(), MTLStages::empty(), false, false);
         // States vertex work reads; UNORDERED_ACCESS, the one a pass may itself have written.
         const VERTEX_READS: u32 = 0x1 | 0x2 | 0x40 | 0x100 | 0x200;
@@ -203,6 +240,27 @@ impl CommandList {
                     before |= shaders;
                     in_pass = true;
                 }
+                Barrier::Enhanced { after: a, before: b, from, to, subject } => {
+                    // D3D12_BARRIER_ACCESS bits.
+                    const TARGETS: u32 = 0x8 | 0x20 | 0x40;
+                    const UAV_ACCESS: u32 = 0x10;
+                    if a.is_empty() {
+                        continue; // nothing earlier to wait for
+                    }
+                    after |= a;
+                    before |= if b.is_empty() { MTLStages::All } else { b };
+                    let attached = match subject {
+                        // A global barrier: from drawing to anything else.
+                        Subject::Unknown => from & TARGETS != 0,
+                        Subject::Buffer => false,
+                        Subject::Texture(t, sub) => self.attached_subresource(t, sub),
+                    };
+                    let stays_target = from & !TARGETS == 0 && to & !TARGETS == 0 && from != 0 && to != 0;
+                    if (attached && !stays_target) || (from & UAV_ACCESS != 0 && b.intersects(VERTEX_WORK)) {
+                        ends_pass = true;
+                    }
+                    in_pass |= from & UAV_ACCESS != 0 || from == 0;
+                }
                 Barrier::Aliasing { after: memory } => {
                     after |= MTLStages::All;
                     before |= MTLStages::All;
@@ -232,24 +290,32 @@ impl CommandList {
         crate::trace!("ResourceBarrier({} barrier(s)): {after:?} -> {before:?}", barriers.len());
         self.barrier.add(after, before);
         let unsynced = self.barrier.open_unsynced;
+        // Inside a pass, work can wait for its vertex stages but not for its pixel shaders.
+        if self.render.is_some() && !ends_pass && in_pass && self.graphics.pass_writes && !crate::log::skipped("passwrites") {
+            ends_pass = true;
+            if crate::pass_stats::enabled() {
+                crate::pass_stats::why("pixel shader writes".to_owned());
+                crate::pass_stats::ending_because("pixel shader writes".to_owned());
+            }
+        }
         if self.render.is_some() && ends_pass {
             self.end_render_pass();
             self.graphics.pass_dirty = true;
         } else if let Some(enc) = self.render.as_deref() {
-            let raster = MTLStages::Vertex | MTLStages::Fragment;
+            let raster = VERTEX_WORK | MTLStages::Fragment;
             // Draws after this wait for the producers in earlier encoders...
             let consumers = before & raster;
             if !consumers.is_empty() {
                 enc.barrierAfterQueueStages_beforeStages_visibilityOptions(after, consumers, MTL4VisibilityOptions::Device);
             }
-            // ...and for this pass's own shader writes, when the barrier covers those.
+            // ...and for what this pass's own vertex work wrote, when the barrier covers that.
             if in_pass {
-                enc.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(raster, raster, MTL4VisibilityOptions::Device);
+                enc.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(VERTEX_WORK, raster, MTL4VisibilityOptions::Device);
             }
         }
         // The compute encoder also carries copies (Metal 4 has no separate blit encoder), so its
         // barrier covers the dispatch and blit stages each side names.
-        let work = MTLStages::Dispatch | MTLStages::Blit;
+        let work = MTLStages::Dispatch | MTLStages::Blit | builds;
         let (from, to) = (after & work, before & work);
         if self.compute_encoder().is_some() && unsynced {
             self.end_compute();
@@ -381,6 +447,7 @@ mod tests {
                 depth_stencil: DepthStencil::default(),
                 sample_count: 1,
                 topology_type: 3,
+                view: false,
                 rasterizer: Rasterizer { cull: 1, ..Rasterizer::default() },
             })
             .unwrap();
@@ -434,8 +501,10 @@ mod tests {
     fn states_map_to_the_stages_that_touch_them() {
         assert_eq!(stages(0x4), MTLStages::Fragment, "RENDER_TARGET");
         assert_eq!(stages(0x400), MTLStages::Blit, "COPY_DEST");
-        assert_eq!(stages(0x40 | 0x80), MTLStages::Vertex | MTLStages::Dispatch | MTLStages::Fragment);
+        // Whether shaders build acceleration structures too depends on what ran before.
+        assert_eq!(stages(0x40 | 0x80) & !MTLStages::AccelerationStructure, VERTEX_WORK | MTLStages::Dispatch | MTLStages::Fragment);
         assert_eq!(stages(0), MTLStages::All, "COMMON");
-        assert_eq!(stages(0x0040_0000), MTLStages::All, "ray tracing states fall back to everything");
+        assert!(stages(0x0040_0000).contains(MTLStages::AccelerationStructure), "RAYTRACING_ACCELERATION_STRUCTURE");
+        assert!(!stages(0x0040_0000).contains(MTLStages::Blit));
     }
 }

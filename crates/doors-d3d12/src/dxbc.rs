@@ -25,6 +25,10 @@ pub enum Kind {
     Pixel,
     Vertex,
     Compute,
+    /// These become functions of a mesh pipeline's: [`translate_stage`].
+    Geometry,
+    Hull,
+    Domain,
 }
 
 /// A translated shader.
@@ -66,37 +70,54 @@ fn code_part(bytes: &[u8]) -> Option<&[u8]> {
 
 /// One element of an input or output signature.
 #[derive(Debug, Clone)]
-struct Element {
-    name: String,
-    index: u32,
+pub(crate) struct Element {
+    pub name: String,
+    pub index: u32,
+    /// The stream a geometry shader emits it to.
+    pub stream: u32,
     /// `D3D_REGISTER_COMPONENT_TYPE`: 1 uint, 2 sint, 3 float.
-    ty: u32,
-    register: u32,
-    mask: u8,
+    pub ty: u32,
+    pub register: u32,
+    pub mask: u8,
 }
 
 impl Element {
     /// The semantic as the converter names it: lowercase, index appended.
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         format!("{}{}", self.name.to_lowercase(), self.index)
     }
-    fn ident(&self) -> String {
+    pub(crate) fn ident(&self) -> String {
         let k: String = self.key().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
         if k.starts_with(|c: char| c.is_ascii_digit()) { format!("s_{k}") } else { k }
     }
-    fn is(&self, sv: &str) -> bool {
+    pub(crate) fn is(&self, sv: &str) -> bool {
         self.name.eq_ignore_ascii_case(sv)
     }
-    fn scalar(&self) -> &'static str {
+    pub(crate) fn scalar(&self) -> &'static str {
         match self.ty {
             1 => "uint",
             2 => "int",
             _ => "float",
         }
     }
-    fn comps(&self) -> Vec<usize> {
+    pub(crate) fn comps(&self) -> Vec<usize> {
         (0..4).filter(|c| self.mask >> c & 1 != 0).collect()
     }
+}
+
+/// A line of a signature: semantic, index, register and mask.
+pub(crate) type Register = (String, u32, u32, u8);
+
+pub(crate) fn output_registers(container: &[u8]) -> Result<Vec<Register>> {
+    registers(signature(container, &[(b"OSG1", 32, 4), (b"OSG5", 28, 4), (b"OSGN", 24, 0)])?)
+}
+
+pub(crate) fn input_registers(container: &[u8]) -> Result<Vec<Register>> {
+    registers(signature(container, &[(b"ISG1", 32, 4), (b"ISGN", 24, 0)])?)
+}
+
+fn registers(elements: Vec<Element>) -> Result<Vec<Register>> {
+    Ok(elements.into_iter().map(|e| (e.name, e.index, e.register, e.mask)).collect())
 }
 
 fn signature(bytes: &[u8], names: &[(&[u8; 4], usize, usize)]) -> Result<Vec<Element>> {
@@ -110,7 +131,8 @@ fn signature(bytes: &[u8], names: &[(&[u8; 4], usize, usize)]) -> Result<Vec<Ele
                 let f = |k: usize| u32_at(p, at + 4 * k).ok_or_else(bad);
                 let text = p.get(f(0)? as usize..).ok_or_else(bad)?;
                 let name = text.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect();
-                Ok(Element { name, index: f(1)?, ty: f(3)?, register: f(4)?, mask: (f(5)? & 0xf) as u8 })
+                let stream = if *skip == 0 { 0 } else { u32_at(p, at - skip).ok_or_else(bad)? };
+                Ok(Element { name, stream, index: f(1)?, ty: f(3)?, register: f(4)?, mask: (f(5)? & 0xf) as u8 })
             })
             .collect();
     }
@@ -131,7 +153,15 @@ mod op_type {
     pub const OUTPUT_DEPTH: u32 = 12;
     pub const NULL: u32 = 13;
     pub const INPUT_PRIMITIVE_ID: u32 = 11;
+    pub const RASTERIZER: u32 = 14;
     pub const OUTPUT_COVERAGE: u32 = 15;
+    pub const OUTPUT_CONTROL_POINT_ID: u32 = 22;
+    pub const FORK_INSTANCE_ID: u32 = 23;
+    pub const JOIN_INSTANCE_ID: u32 = 24;
+    pub const INPUT_CONTROL_POINT: u32 = 25;
+    pub const OUTPUT_CONTROL_POINT: u32 = 26;
+    pub const PATCH_CONSTANT: u32 = 27;
+    pub const DOMAIN_POINT: u32 = 28;
     pub const UAV: u32 = 30;
     pub const TGSM: u32 = 31;
     pub const THREAD_ID: u32 = 32;
@@ -139,6 +169,7 @@ mod op_type {
     pub const THREAD_ID_IN_GROUP: u32 = 34;
     pub const INPUT_COVERAGE: u32 = 35;
     pub const THREAD_ID_IN_GROUP_FLATTENED: u32 = 36;
+    pub const GS_INSTANCE_ID: u32 = 37;
     pub const OUTPUT_DEPTH_GE: u32 = 38;
     pub const OUTPUT_DEPTH_LE: u32 = 39;
 }
@@ -279,12 +310,55 @@ enum Place {
     Constants { offset: u32 },
 }
 
+/// What a geometry, hull or domain shader declares of itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Shape {
+    /// `D3D_PRIMITIVE`: 1 point, 2 line, 3 triangle, 6 and 7 with adjacency.
+    pub input_primitive: u32,
+    /// `D3D_PRIMITIVE_TOPOLOGY`: 1 points, 3 a line strip, 5 a triangle strip.
+    pub topology: u32,
+    pub max_vertices: u32,
+    pub instances: u32,
+    pub input_points: u32,
+    pub output_points: u32,
+    /// `D3D_TESSELLATOR_DOMAIN`: 1 isoline, 2 triangle, 3 quad.
+    pub domain: u32,
+    /// `D3D_TESSELLATOR_PARTITIONING`: 1 integer, 2 powers of two, 3 fractional odd, 4 even.
+    pub partitioning: u32,
+    /// `D3D_TESSELLATOR_OUTPUT_PRIMITIVE`: 1 point, 2 line, 3 clockwise triangles, 4 the others.
+    pub output_primitive: u32,
+    pub max_factor: f32,
+    phase_instances: u32,
+}
+
+/// A phase of a hull shader, as a function.
+#[derive(Debug, Clone)]
+pub(crate) struct Phase {
+    pub name: String,
+    pub control_points: bool,
+    pub instances: u32,
+}
+
+/// A shader as functions for [`crate::dxbc_mesh`] to call: `main_`, or a hull shader's phases.
+#[derive(Debug, Clone)]
+pub(crate) struct StageFunctions {
+    pub source: String,
+    pub inputs: Vec<Element>,
+    pub outputs: Vec<Element>,
+    /// A hull or domain shader's patch constants.
+    pub patch: Vec<Element>,
+    pub shape: Shape,
+    pub phases: Vec<Phase>,
+}
+
 struct Translator<'a> {
     kind: Kind,
     sm51: bool,
     rs: &'a RootSignature,
     offsets: &'a [u32],
     static_samplers: Option<u32>,
+    /// Min/max samplers to work out here.
+    filters: &'a crate::dxil_filter::Filters,
     inputs: Vec<Element>,
     outputs: Vec<Element>,
     cbvs: BTreeMap<u32, Binding>,
@@ -300,9 +374,10 @@ struct Translator<'a> {
     indexable: Vec<(u32, u32)>,
     icb: Vec<u32>,
     threadgroup: Option<[u32; 3]>,
+    shape: Shape,
     early_depth: bool,
     used: BTreeSet<u32>,
-    dual_source: bool,
+    outputs_to: &'a crate::logic::Outputs,
     body: String,
     depth: usize,
     /// Locals named so far.
@@ -328,48 +403,14 @@ pub fn translate(
     rs: &RootSignature,
     offsets: &[u32],
     static_samplers: Option<u32>,
-    dual_source: bool,
+    filters: &crate::dxil_filter::Filters,
+    outputs_to: &crate::logic::Outputs,
 ) -> Result<Translated> {
-    let code = code_part(bytes).ok_or("no SHEX or SHDR part")?;
-    let tokens: Vec<u32> = code.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().expect("4 bytes"))).collect();
-    let (&version, &len) = tokens.first().zip(tokens.get(1)).ok_or("empty shader")?;
-    let kind = match version >> 16 {
-        0 => Kind::Pixel,
-        1 => Kind::Vertex,
-        5 => Kind::Compute,
-        2 => return Err("a DXBC geometry shader".into()),
-        3 => return Err("a DXBC hull shader".into()),
-        4 => return Err("a DXBC domain shader".into()),
-        v => return Err(format!("DXBC program type {v}")),
-    };
-    let tokens = tokens.get(2..len as usize).ok_or("bytecode shorter than it says")?;
-    let mut t = Translator {
-        kind,
-        sm51: version & 0xff == 0x51,
-        rs,
-        offsets,
-        static_samplers,
-        inputs: signature(bytes, &[(b"ISG1", 32, 4), (b"ISGN", 24, 0)])?,
-        outputs: signature(bytes, &[(b"OSG1", 32, 4), (b"OSG5", 28, 4), (b"OSGN", 24, 0)])?,
-        cbvs: BTreeMap::new(),
-        srvs: BTreeMap::new(),
-        uavs: BTreeMap::new(),
-        samplers: BTreeMap::new(),
-        shared: BTreeMap::new(),
-        uav_reads: BTreeSet::new(),
-        interpolation: BTreeMap::new(),
-        input_regs: BTreeSet::new(),
-        temps: 0,
-        indexable: Vec::new(),
-        icb: Vec::new(),
-        threadgroup: None,
-        early_depth: false,
-        used: BTreeSet::new(),
-        dual_source,
-        body: String::new(),
-        depth: 1,
-        tmp: 0,
-    };
+    let (mut t, tokens) = Translator::new(bytes, rs, offsets, static_samplers, filters, outputs_to)?;
+    let (kind, tokens) = (t.kind, tokens.as_slice());
+    if matches!(kind, Kind::Geometry | Kind::Hull | Kind::Domain) {
+        return Err(format!("a DXBC {kind:?} shader outside a pipeline of them"));
+    }
     // Two passes: the first learns which UAVs are read, which decides their access mode.
     t.program(tokens)?;
     t.body.clear();
@@ -403,7 +444,173 @@ impl Ty {
     }
 }
 
+/// Translates a vertex, geometry, hull or domain shader to functions in a namespace.
+pub(crate) fn translate_stage(
+    bytes: &[u8],
+    namespace: &str,
+    rs: &RootSignature,
+    offsets: &[u32],
+    static_samplers: Option<u32>,
+    filters: &crate::dxil_filter::Filters,
+) -> Result<StageFunctions> {
+    let outputs_to = crate::logic::Outputs::default();
+    let (mut t, tokens) = Translator::new(bytes, rs, offsets, static_samplers, filters, &outputs_to)?;
+    // A hull shader's declarations, then its phases; or the whole shader.
+    let mut parts = vec![0];
+    if t.kind == Kind::Hull {
+        let mut at = 0;
+        while at < tokens.len() {
+            if matches!(tokens[at] & 0x7ff, 114..=116) {
+                parts.push(at);
+            }
+            let len = if tokens[at] & 0x7ff == 53 { *tokens.get(at + 1).unwrap_or(&2) } else { tokens[at] >> 24 & 0x7f };
+            at += len.max(1) as usize;
+        }
+    }
+    let end = |i: usize| parts.get(i + 1).copied().unwrap_or(tokens.len());
+    let (mut functions, mut phases) = (String::new(), Vec::new());
+    // Twice, as `translate` does.
+    for _ in 0..2 {
+        functions.clear();
+        phases.clear();
+        t.tmp = 0;
+        for (i, &from) in parts.iter().enumerate() {
+            t.body.clear();
+            t.depth = 1;
+            t.temps = 0;
+            t.indexable.clear();
+            t.shape.phase_instances = 1;
+            t.program(&tokens[from..end(i)])?;
+            let is = tokens.get(from).map_or(0, |t| t & 0x7ff);
+            let (name, params) = match t.kind {
+                Kind::Vertex => ("main_".to_owned(), "thread uint4 *v, thread uint4 *o"),
+                Kind::Geometry => ("main_".to_owned(), "GS_INPUTS v, thread uint4 *o, thread Out &out, thread Emitter &g, uint primitive_id, uint gs_instance"),
+                Kind::Domain => ("main_".to_owned(), "DS_POINTS vicp, DS_CONSTANTS vpc, float3 domain, thread uint4 *o, uint primitive_id"),
+                Kind::Hull if i == 0 => continue,
+                Kind::Hull if is == 114 => ("points".to_owned(), "HS_INPUTS vicp, thread uint4 *o, uint point_id, uint primitive_id"),
+                Kind::Hull => (format!("phase{i}"), "HS_INPUTS vicp, HS_POINTS vocp, thread uint4 *vpc, thread uint4 *o, uint phase_id, uint primitive_id"),
+                k => return Err(format!("a {k:?} shader before the rasterizer")),
+            };
+            phases.push(Phase { name: name.clone(), control_points: is == 114, instances: t.shape.phase_instances });
+            let _ = writeln!(functions, "static void {name}(constant uchar *top, {params})\n{{\n    (void)top;");
+            for i in 0..t.temps {
+                let _ = writeln!(functions, "    uint4 r{i} = 0;");
+            }
+            for (id, n) in &t.indexable {
+                let _ = writeln!(functions, "    uint4 x{id}[{n}] = {{}};");
+            }
+            functions.push_str(&t.body.replace("return RETURN_VALUE;", "return;"));
+            functions.push_str("}\n");
+        }
+    }
+    let source = format!("namespace {namespace} {{\n{}{functions}}}\n", t.constants());
+    let mut shape = t.shape;
+    shape.instances = shape.instances.max(1);
+    let mut inputs = t.inputs.clone();
+    inputs.retain(|e| t.kind != Kind::Vertex || t.input_regs.contains(&e.register));
+    let patch = signature(bytes, &[(b"PSG1", 32, 4), (b"PCSG", 24, 0)])?;
+    Ok(StageFunctions { source, inputs, outputs: t.outputs.clone(), patch, shape, phases })
+}
+
+/// What the source of [`translate_stage`]'s functions goes after.
+pub(crate) fn prelude() -> &'static str {
+    use crate::dxil_samples::{PATTERNS, packed};
+    static WITH_PATTERNS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let of = |p: &[(i32, i32)]| format!("uint2({}u, {}u)", packed(p, false), packed(p, true));
+        let [one, two, four, eight] = PATTERNS.map(of);
+        PRELUDE.replace("SAMPLE_PATTERNS", &format!("count == 2 ? {two} : count == 4 ? {four} : count == 8 ? {eight} : {one}"))
+    });
+    &WITH_PATTERNS
+}
+
+/// Each element a pixel shader reads, and its `D3D10_SB_INTERPOLATION_MODE`.
+pub(crate) fn pixel_inputs(bytes: &[u8]) -> Result<Vec<(Element, u32)>> {
+    let code = code_part(bytes).ok_or("no SHEX or SHDR part")?;
+    let tokens: Vec<u32> = code.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().expect("4 bytes"))).collect();
+    let mut modes = BTreeMap::new();
+    let mut at = 2;
+    while let Some(&tok) = tokens.get(at) {
+        let len = if tok & 0x7ff == 53 { *tokens.get(at + 1).unwrap_or(&2) } else { tok >> 24 & 0x7f }.max(1) as usize;
+        if tok & 0x7ff == 98 {
+            let o = Cursor { t: tokens.get(at..at + len).ok_or("bytecode ends mid-instruction")?, at: 1 }.operand()?;
+            modes.insert(o.imm_index(0), tok >> 11 & 0xf);
+        }
+        at += len;
+    }
+    let inputs = signature(bytes, &[(b"ISG1", 32, 4), (b"ISGN", 24, 0)])?;
+    Ok(inputs.into_iter().filter_map(|e| modes.get(&e.register).map(|m| (e.clone(), *m))).collect())
+}
+
+impl<'a> Translator<'a> {
+    /// A translator for a container, and its code.
+    fn new(
+        bytes: &[u8],
+        rs: &'a RootSignature,
+        offsets: &'a [u32],
+        static_samplers: Option<u32>,
+        filters: &'a crate::dxil_filter::Filters,
+        outputs_to: &'a crate::logic::Outputs,
+    ) -> Result<(Self, Vec<u32>)> {
+        let code = code_part(bytes).ok_or("no SHEX or SHDR part")?;
+        let tokens: Vec<u32> = code.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().expect("4 bytes"))).collect();
+        let (&version, &len) = tokens.first().zip(tokens.get(1)).ok_or("empty shader")?;
+        let kind = match version >> 16 {
+            0 => Kind::Pixel,
+            1 => Kind::Vertex,
+            5 => Kind::Compute,
+            2 => Kind::Geometry,
+            3 => Kind::Hull,
+            4 => Kind::Domain,
+            v => return Err(format!("DXBC program type {v}")),
+        };
+        let tokens = tokens.get(2..len as usize).ok_or("bytecode shorter than it says")?.to_vec();
+        let t = Translator {
+            kind,
+            sm51: version & 0xff == 0x51,
+            rs,
+            offsets,
+            static_samplers,
+            filters,
+            inputs: signature(bytes, &[(b"ISG1", 32, 4), (b"ISGN", 24, 0)])?,
+            outputs: signature(bytes, &[(b"OSG1", 32, 4), (b"OSG5", 28, 4), (b"OSGN", 24, 0)])?,
+            cbvs: BTreeMap::new(),
+            srvs: BTreeMap::new(),
+            uavs: BTreeMap::new(),
+            samplers: BTreeMap::new(),
+            shared: BTreeMap::new(),
+            uav_reads: BTreeSet::new(),
+            interpolation: BTreeMap::new(),
+            input_regs: BTreeSet::new(),
+            temps: 0,
+            indexable: Vec::new(),
+            icb: Vec::new(),
+            threadgroup: None,
+            shape: Shape::default(),
+            early_depth: false,
+            used: BTreeSet::new(),
+            outputs_to,
+            body: String::new(),
+            depth: 1,
+            tmp: 0,
+        };
+        Ok((t, tokens))
+    }
+}
+
 impl Translator<'_> {
+    /// The immediate constant buffer.
+    fn constants(&self) -> String {
+        let mut s = String::new();
+        if !self.icb.is_empty() {
+            let _ = writeln!(s, "constant uint4 icb[] = {{");
+            for v in self.icb.chunks(4) {
+                let _ = writeln!(s, "    uint4({}),", v.iter().map(|x| format!("0x{x:08x}u")).collect::<Vec<_>>().join(", "));
+            }
+            s.push_str("};\n\n");
+        }
+        s
+    }
+
     fn line(&mut self, s: &str) {
         let indent = "    ".repeat(self.depth.max(1));
         let _ = writeln!(self.body, "{indent}{s}");
@@ -454,9 +661,10 @@ impl Translator<'_> {
         Ok(match o.ty {
             TEMP => format!("r{}", o.imm_index(0)),
             INPUT => {
-                // Geometry-style two-dimensional inputs don't reach here.
                 match o.index.len() {
                     1 => format!("v[{}]", index(self, 0)?),
+                    // By vertex, then register.
+                    2 => format!("{}[{}][{}]", if self.kind == Kind::Hull { "vicp" } else { "v" }, index(self, 0)?, index(self, 1)?),
                     _ => return Err("input operand with several indices".into()),
                 }
             }
@@ -469,6 +677,13 @@ impl Translator<'_> {
                 let cb = self.cbv(id, reg)?;
                 format!("uint4({cb}[{vec}])")
             }
+            INPUT_CONTROL_POINT => format!("vicp[{}][{}]", index(self, 0)?, index(self, 1)?),
+            OUTPUT_CONTROL_POINT => format!("vocp[{}][{}]", index(self, 0)?, index(self, 1)?),
+            PATCH_CONSTANT => format!("vpc[{}]", index(self, 0)?),
+            DOMAIN_POINT => "as_type<uint4>(float4(domain, 0))".to_owned(),
+            OUTPUT_CONTROL_POINT_ID => "uint4(point_id)".to_owned(),
+            FORK_INSTANCE_ID | JOIN_INSTANCE_ID => "uint4(phase_id)".to_owned(),
+            GS_INSTANCE_ID => "uint4(gs_instance)".to_owned(),
             THREAD_ID => self.system(o.ty, "uint4(thread_id, 0)"),
             THREAD_GROUP_ID => self.system(o.ty, "uint4(group_id, 0)"),
             THREAD_ID_IN_GROUP => self.system(o.ty, "uint4(local_id, 0)"),
@@ -568,6 +783,9 @@ impl Translator<'_> {
             Kind::Vertex => 1,
             Kind::Pixel => 5,
             Kind::Compute => 0,
+            Kind::Hull => 2,
+            Kind::Domain => 3,
+            Kind::Geometry => 4,
         }
     }
 
@@ -956,7 +1174,20 @@ impl Translator<'_> {
                 self.line("return RETURN_VALUE;");
                 Ok(())
             }
-            58 => Ok(()),
+            58 | 113..=116 => Ok(()),
+            // Emit, cut, and both, to the first stream or a given one.
+            19 | 9 | 20 | 117..=119 => {
+                let stream = if op > 100 { c.operand()?.imm_index(0) } else { 0 };
+                if stream == 0 {
+                    if !matches!(op, 9 | 118) {
+                        self.line("emit(out, g, o);");
+                    }
+                    if !matches!(op, 19 | 117) {
+                        self.line("g.start = g.vertices;");
+                    }
+                }
+                Ok(())
+            }
             4 | 5 | 44 => Err("subroutines".into()),
 
             // Resources.
@@ -967,7 +1198,7 @@ impl Translator<'_> {
             108 => self.query_lod(&mut c, sat),
             61 => self.resinfo(&mut c, tok >> 11 & 3),
             121 => self.bufinfo(&mut c),
-            110 => Err("sample_pos".into()),
+            110 => self.sample_pos(&mut c),
             111 => self.sample_info(&mut c, tok >> 11 & 1 != 0),
             163 => self.load_uav(&mut c),
             164 => self.store_uav(&mut c),
@@ -977,7 +1208,7 @@ impl Translator<'_> {
             168 => self.store_bytes(&mut c, true),
             169..=177 => self.atomic(&mut c, op, false),
             180..=189 => self.atomic(&mut c, op, true),
-            178 | 179 => Err("append and consume buffers".into()),
+            178 | 179 => self.count(&mut c, op == 178),
             190 => {
                 let f = tok >> 11 & 0xf;
                 let mut flags = Vec::new();
@@ -997,7 +1228,7 @@ impl Translator<'_> {
                 Ok(())
             }
 
-            88..=106 | 143..=162 => self.declaration(tok, op, &mut c),
+            88..=106 | 143..=162 | 206 => self.declaration(tok, op, &mut c),
             other => Err(format!("unsupported opcode {other}")),
         }
     }
@@ -1171,7 +1402,9 @@ impl Translator<'_> {
         let at = self.coords(&pos, b.dim, Ty::F, [0; 3])?;
         let o = Self::offset_arg(b.dim, off);
         let implicit = self.kind == Kind::Pixel;
-        let clamp = format!("min_lod_clamp({}.min_lod)", tex.strip_suffix(".t").unwrap_or(&tex));
+        let view = tex.strip_suffix(".t").unwrap_or(&tex).to_owned();
+        let clamp = format!("min_lod_clamp({view}.min_lod)");
+        let mut lod = String::new(); // the level, for a min/max filter
         // A level-of-detail argument only where the texture has one to choose.
         let value = match op {
             69 if implicit => format!("{tex}.sample({s}, {at}, bias({bias}), {clamp}{o})"),
@@ -1179,11 +1412,13 @@ impl Translator<'_> {
             72 => {
                 let l = c.operand()?;
                 let l = self.read_n(&l, 1, Ty::F)?;
+                lod = l.clone();
                 format!("{tex}.sample({s}, {at}, level({l}){o})")
             }
             74 => {
                 let x = c.operand()?;
                 let x = self.read_n(&x, 1, Ty::F)?;
+                lod = format!("{x} + {tex}.calculate_clamped_lod({s}, {})", if matches!(b.dim, 5) { "AT" } else { "AT.xy" });
                 format!("{tex}.sample({s}, {at}, bias({x} + {bias}), {clamp}{o})")
             }
             73 => {
@@ -1198,6 +1433,7 @@ impl Translator<'_> {
                 if n == 1 {
                     (x, y) = (format!("float2({x}, 0.0f)"), format!("float2({y}, 0.0f)"));
                 }
+                lod = format!("gradient_lod({tex}, {x}, {y})");
                 format!("{tex}.sample({s}, {at}, {g}({x}, {y}), {clamp}{o})")
             }
             _ => {
@@ -1207,7 +1443,36 @@ impl Translator<'_> {
                 format!("float4({tex}.sample_compare({s}, {at}, {r}{level}{o}))")
             }
         };
+        let value = if !compare && b.ty == "float" && matches!(b.dim, 2 | 3 | 5 | 7 | 8) && self.may_be_min_max(&smp)? {
+            // The coordinates are written out again, as calls take them apart.
+            let first = if self.coords_layered(b.dim) { at.rsplit_once(", ").map_or(at.as_str(), |(a, _)| a) } else { at.as_str() };
+            let lod = match op {
+                69 if implicit => format!("{tex}.calculate_clamped_lod({s}, {first})"),
+                69 => "0.0f".into(),
+                _ => lod.replace("AT.xy", first).replace("AT", first),
+            };
+            let off = format!("float3({}, {}, {})", off[0], off[1], off[2]);
+            format!("(min_max_word({bias}) ? min_max({tex}, {s}, as_type<uint>({bias}), max({lod}, {view}.min_lod), {off}, {at}) : {value})")
+        } else {
+            value
+        };
         self.write_texel(&d, &res, &value, if compare { "float" } else { b.ty }, sat)
+    }
+
+    fn coords_layered(&self, dim: u32) -> bool {
+        matches!(dim, 7 | 8)
+    }
+
+    /// Whether a sampler operand may be a min/max one that the shader has to work out.
+    fn may_be_min_max(&mut self, smp: &Operand) -> Result<bool> {
+        if self.filters.is_empty() {
+            return Ok(false);
+        }
+        let b = self.samplers.get(&smp.imm_index(0)).cloned().ok_or("an undeclared sampler")?;
+        Ok(match self.filters.statics.iter().find(|s| (s.0, s.1) == (b.lower, b.space)) {
+            Some(s) => s.2 != 0,
+            None => self.filters.heaps,
+        })
     }
 
     /// `gather4` 109, `gather4_c` 126, `gather4_po` 127, `gather4_po_c` 128.
@@ -1314,13 +1579,26 @@ impl Translator<'_> {
         self.write_texel(&d, &res, &value, "uint", false)
     }
 
+    fn sample_pos(&mut self, c: &mut Cursor) -> Result<()> {
+        let (d, res, index) = (c.operand()?, c.operand()?, c.operand()?);
+        let i = self.read(&index, &[0], Ty::U)?;
+        let at = if res.ty == op_type::RASTERIZER {
+            format!("metal::get_sample_position({i}) - 0.5f")
+        } else {
+            let (_, tex) = self.texture(&res, false)?;
+            format!("sample_position({tex}.get_num_samples(), {i})")
+        };
+        self.write_texel(&d, &res, &format!("float4({at}, 0, 0)"), "float", false)
+    }
+
     fn sample_info(&mut self, c: &mut Cursor, uint: bool) -> Result<()> {
         let (d, res) = (c.operand()?, c.operand()?);
-        if res.ty != op_type::RESOURCE {
-            return Err("sample_info of the rasterizer".into());
-        }
-        let (_, tex) = self.texture(&res, false)?;
-        let n = format!("{tex}.get_num_samples()");
+        let n = if res.ty == op_type::RASTERIZER {
+            "metal::get_num_samples()".to_owned()
+        } else {
+            let (_, tex) = self.texture(&res, false)?;
+            format!("{tex}.get_num_samples()")
+        };
         if uint {
             self.write_texel(&d, &res, &format!("uint4({n}, 0u, 0u, 0u)"), "uint", false)
         } else {
@@ -1445,6 +1723,24 @@ impl Translator<'_> {
     }
 
     /// `atomic_*` (169-177) and `imm_atomic_*` (180-189).
+    /// `imm_atomic_alloc` and `imm_atomic_consume`: a buffer's counter, which is the texel its
+    /// descriptor's texture view and metadata name, as the converter's shaders have it.
+    fn count(&mut self, c: &mut Cursor, up: bool) -> Result<()> {
+        let (dst, res) = (c.operand()?, c.operand()?);
+        let (_, place, rel) = self.bound(&res)?;
+        let Place::Table { offset, first } = place else { return Err("a counter outside a descriptor table".into()) };
+        let counter = Self::descriptor(offset, first, &rel, "Texture<texture_buffer<uint, access::read_write>>");
+        let meta = Self::descriptor(offset, first, &rel, "View");
+        let at = format!("uint({meta}.meta >> 32) & 0xffu");
+        // Up gives the count before, down the count after.
+        let value = if up {
+            format!("{counter}.t.atomic_fetch_add({at}, uint4(1u)).x")
+        } else {
+            format!("({counter}.t.atomic_fetch_sub({at}, uint4(1u)).x - 1u)")
+        };
+        self.write(&dst, &value, Ty::U, false)
+    }
+
     fn atomic(&mut self, c: &mut Cursor, op: u32, returns: bool) -> Result<()> {
         let dst = if returns { Some(c.operand()?) } else { None };
         let (res, addr) = (c.operand()?, c.operand()?);
@@ -1626,6 +1922,18 @@ impl Translator<'_> {
                     self.used.insert(o.ty);
                 }
             }
+            92 => self.shape.topology = tok >> 11 & 0x7f,
+            93 => self.shape.input_primitive = tok >> 11 & 0x3f,
+            94 => self.shape.max_vertices = c.next()?,
+            143 => {}
+            147 => self.shape.input_points = tok >> 11 & 0x3f,
+            148 => self.shape.output_points = tok >> 11 & 0x3f,
+            149 => self.shape.domain = tok >> 11 & 3,
+            150 => self.shape.partitioning = tok >> 11 & 7,
+            151 => self.shape.output_primitive = tok >> 11 & 7,
+            152 => self.shape.max_factor = f32::from_bits(c.next()?),
+            153 | 154 => self.shape.phase_instances = c.next()?,
+            206 => self.shape.instances = c.next()?,
             91 => {} // dcl_indexRange: every register is indexable here
             _ => return Err(format!("declaration {op}")),
         }
@@ -1661,14 +1969,8 @@ impl Translator<'_> {
     }
 
     fn finish(&mut self, entry: &str) -> Result<String> {
-        let mut s = String::from(PRELUDE);
-        if !self.icb.is_empty() {
-            let _ = writeln!(s, "constant uint4 icb[] = {{");
-            for v in self.icb.chunks(4) {
-                let _ = writeln!(s, "    uint4({}),", v.iter().map(|x| format!("0x{x:08x}u")).collect::<Vec<_>>().join(", "));
-            }
-            s.push_str("};\n\n");
-        }
+        let mut s = prelude().to_owned();
+        s.push_str(&self.constants());
         let inputs = self.stage_inputs();
         let max_reg = |e: &[Element]| e.iter().filter(|e| e.register < 64).map(|e| e.register + 1).max().unwrap_or(0);
         let mut args = vec!["constant uchar *top [[buffer(2)]]".to_owned()];
@@ -1758,6 +2060,7 @@ impl Translator<'_> {
         // Outputs.
         let outputs = self.outputs.clone();
         match self.kind {
+            Kind::Geometry | Kind::Hull | Kind::Domain => return Err("not a function of its own".into()),
             Kind::Compute => {
                 qualifier = "kernel";
                 ret = "void";
@@ -1817,13 +2120,18 @@ impl Translator<'_> {
                 s.push_str("struct Out {\n");
                 let mut any = false;
                 for e in outputs.iter().filter(|e| e.is("SV_Target")) {
-                    let at = match (self.dual_source, e.index) {
+                    let at = match (self.outputs_to.dual_source, e.index) {
                         (true, 1) => "color(0), index(1)".to_owned(),
                         (true, i) => format!("color({i}), index(0)"),
                         (false, i) => format!("color({i})"),
                     };
                     let _ = writeln!(s, "    {}4 {} [[{at}]];", e.scalar(), e.ident());
-                    epilogue.push_str(&format!("out.{} = as_type<{}4>(o[{}]); ", e.ident(), e.scalar(), e.register));
+                    let mut value = format!("o[{}]", e.register);
+                    if let Some(logic) = self.outputs_to.logic.as_ref().filter(|l| l.applies(e.index) && e.scalar() == "uint") {
+                        args.push(format!("uint4 there{0} [[color({0})]]", e.index));
+                        value = logic.msl(e.index, &value, &format!("there{}", e.index));
+                    }
+                    epilogue.push_str(&format!("out.{} = as_type<{}4>({value}); ", e.ident(), e.scalar()));
                     any = true;
                 }
                 for (ty, mode) in [(op_type::OUTPUT_DEPTH, "any"), (op_type::OUTPUT_DEPTH_GE, "greater"), (op_type::OUTPUT_DEPTH_LE, "less")] {
@@ -1881,9 +2189,53 @@ template <typename T> static inline const device T *table(constant uchar *top, u
 {
     return reinterpret_cast<const device T *>(root_address(top, offset));
 }
+// Direct3D's standard sample positions: `dxil_samples::PATTERNS`, packed as there.
+static inline float2 sample_position(uint count, uint i)
+{
+    uint2 all = SAMPLE_PATTERNS;
+    return (float2(all >> (4 * (i & 7)) & 15) - 8) / 16;
+}
 static inline constant uint4 *buffer_at(ulong va) { return reinterpret_cast<constant uint4 *>(va); }
 // A typed buffer's first element within its 16-byte-aligned texture view.
 static inline uint typed_offset(ulong meta) { return uint(meta >> 32) & 0xffu; }
+// Min/max filters, as crate::dxil_filter does them.
+static inline bool min_max_word(float bias) { return as_type<uint>(bias) - 1u < 0x7fffffu; }
+static inline float4 texel(texture2d<float> t, sampler s, float3 at, uint, float l) { return t.sample(s, at.xy, level(l)); }
+static inline float4 texel(texture2d_array<float> t, sampler s, float3 at, uint i, float l) { return t.sample(s, at.xy, i, level(l)); }
+static inline float4 texel(texture3d<float> t, sampler s, float3 at, uint, float l) { return t.sample(s, at, level(l)); }
+static inline float3 extent(texture2d<float> t, uint l) { return float3(t.get_width(l), t.get_height(l), 1); }
+static inline float3 extent(texture2d_array<float> t, uint l) { return float3(t.get_width(l), t.get_height(l), 1); }
+static inline float3 extent(texture3d<float> t, uint l) { return float3(t.get_width(l), t.get_height(l), t.get_depth(l)); }
+template <typename T> static float4 min_max_at(T t, sampler s, uint word, float lod, float3 offset, float3 at, uint slice)
+{
+    lod = clamp(lod + float(as_type<int>(word << 9) >> 17) / 256.0f, 0.0f, float(t.get_num_mip_levels() - 1u));
+    bool linear = (word & (lod > 0.0f ? 4u : 8u)) != 0u, between = (word & 16u) != 0u, most = (word & 3u) == 3u;
+    float near = floor(between ? lod : lod + 0.5f);
+    uint mips = between && lod - near >= 1.0f / 256.0f ? 2u : 1u;
+    float4 best = most ? float4(-INFINITY) : float4(INFINITY);
+    for (uint m = 0u; m < mips; m++) {
+        float l = near + float(m);
+        float3 size = extent(t, uint(l)), p = at * size + offset, q = rint((p - 0.5f) * 256.0f) / 256.0f;
+        float3 low = linear ? floor(q) : floor(p), high = linear ? ceil(q) : low;
+        for (uint c = 0u; c < 8u; c++) {
+            bool3 far = bool3(c & 1u, c & 2u, c & 4u);
+            if (any(far && low == high)) continue;
+            float4 v = texel(t, s, (select(low, high, far) + 0.5f) / size, slice, l);
+            best = most ? max(best, v) : min(best, v);
+        }
+    }
+    return best;
+}
+static inline float4 min_max(texture2d<float> t, sampler s, uint w, float l, float3 o, float2 at) { return min_max_at(t, s, w, l, o, float3(at, 0.5f), 0u); }
+static inline float4 min_max(texture2d_array<float> t, sampler s, uint w, float l, float3 o, float2 at, uint i) { return min_max_at(t, s, w, l, o, float3(at, 0.5f), i); }
+static inline float4 min_max(texture3d<float> t, sampler s, uint w, float l, float3 o, float3 at) { return min_max_at(t, s, w, l, o, at, 0u); }
+template <typename T> static float gradient_lod(T t, float3 x, float3 y)
+{
+    float3 size = extent(t, 0u);
+    x *= size; y *= size;
+    return 0.5f * log2(max(dot(x, x), dot(y, y)));
+}
+template <typename T> static float gradient_lod(T t, float2 x, float2 y) { return gradient_lod(t, float3(x, 0.0f), float3(y, 0.0f)); }
 // Raw and structured buffers: reads past the end are zero, writes past it are dropped.
 #define BUFFER(NAME, SPACE) \
     static inline uint fetch##NAME(ulong va, uint len, uint byte) \
@@ -1949,7 +2301,7 @@ mod tests {
     fn translate_it(bytes: &[u8]) -> Result<Translated> {
         let rs = RootSignature::parse(include_bytes!("../tests/shaders/sm5.rs.bin")).unwrap();
         let offsets: Vec<u32> = (0..rs.parameters.len() as u32).map(|i| 64 * i).collect();
-        translate(bytes, "main", &rs, &offsets, Some(512), false)
+        translate(bytes, "main", &rs, &offsets, Some(512), &Default::default(), &Default::default())
     }
 
     #[test]
@@ -1969,7 +2321,7 @@ mod tests {
     #[test]
     fn missing_bindings_are_errors() {
         let rs = RootSignature { version: 2, parameters: Vec::new(), static_samplers: Vec::new(), flags: 0 };
-        let e = translate(SHADER, "main", &rs, &[], None, false).unwrap_err();
+        let e = translate(SHADER, "main", &rs, &[], None, &Default::default(), &Default::default()).unwrap_err();
         assert!(e.contains("root signature has no"), "{e}");
     }
 

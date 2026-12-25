@@ -19,6 +19,8 @@ struct Stats {
     why: HashMap<String, u64>,
     /// GPU milliseconds by encoder kind and pipelines (with breadcrumbs on).
     gpu: HashMap<String, f64>,
+    /// The same by the formats drawn to, with how many encoders.
+    by_targets: HashMap<String, (f64, u64)>,
     /// Commits, their summed GPU time (start to end of each), and the union of those spans.
     commits: u64,
     commit_gpu: f64,
@@ -88,7 +90,12 @@ pub fn gpu(label: &str, ms: f64) {
     let pipelines = label.split_once("): ").map_or("", |(_, p)| p);
     let pipelines: Vec<&str> = pipelines.split(", ").map(|p| p.split_once("x ").map_or(p, |(_, n)| n)).collect();
     let key: String = format!("{kind}: {}", pipelines.join(", ")).chars().take(160).collect();
-    with(|s| *s.gpu.entry(key).or_default() += ms);
+    let targets = label.split_once("(dsv ").and_then(|(_, t)| t.split_once(']')).map_or(kind.to_owned(), |(t, _)| format!("dsv {t}]"));
+    with(|s| {
+        *s.gpu.entry(key).or_default() += ms;
+        let t = s.by_targets.entry(targets).or_default();
+        *t = (t.0 + ms, t.1 + 1);
+    });
 }
 
 /// Why a barrier ended a pass.
@@ -143,6 +150,11 @@ pub fn frame() {
             crate::unsupported!("debug: GPU time {:.1} ms/frame by encoder; top:", total / f);
             for (k, ms) in gpu.iter().take(15) {
                 crate::unsupported!("debug:   {:.2} ms/frame  {k}", **ms / f);
+            }
+            let mut by: Vec<_> = s.by_targets.iter().collect();
+            by.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+            for (k, (ms, n)) in by.iter().take(16) {
+                crate::unsupported!("debug:   targets {:.2} ms/frame in {:.1} encoders  {k}", ms / f, *n as f64 / f);
             }
         }
         crate::unsupported!(

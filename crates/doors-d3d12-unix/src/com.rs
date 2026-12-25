@@ -41,6 +41,10 @@ pub mod hr {
     pub const DXGI_ERROR_NOT_FOUND: u64 = 0x887A_0002;
     pub const DXGI_ERROR_MORE_DATA: u64 = 0x887A_0003;
     pub const DXGI_ERROR_UNSUPPORTED: u64 = 0x887A_0004;
+    pub const DXGI_ERROR_DEVICE_REMOVED: u64 = 0x887A_0005;
+    pub const DXGI_ERROR_CACHE_FULL: u64 = 0x887A_0034;
+    pub const DXGI_ERROR_ALREADY_EXISTS: u64 = 0x887A_0036;
+    pub const D3D12_ERROR_DRIVER_VERSION_MISMATCH: u64 = 0x887E_0002;
 }
 
 /// What an object is, checked whenever a pointer comes back from the game.
@@ -64,10 +68,15 @@ pub enum Kind {
     Debug,
     Blob,
     SwapChain,
+    ShaderCache,
+    StateObject,
+    StateObjectProperties,
 }
 
+const KINDS: usize = Kind::StateObjectProperties as usize + 1;
+
 /// Live objects of each kind (`DOORS_D3D12_COUNT_OBJECTS=1` logs them every 30 s).
-static LIVE: [AtomicU32; 18] = [const { AtomicU32::new(0) }; 18];
+static LIVE: [AtomicU32; KINDS] = [const { AtomicU32::new(0) }; KINDS];
 
 fn count_objects() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -76,7 +85,7 @@ fn count_objects() -> bool {
         if on {
             std::thread::spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(30));
-                let names = ["?", "Device", "Queue", "Allocator", "List", "Fence", "Resource", "Heap", "DescriptorHeap", "RootSignature", "PipelineState", "QueryHeap", "CommandSignature", "RootSignatureDeserializer", "PipelineLibrary", "Debug", "Blob", "SwapChain"];
+                let names: [&str; KINDS] = ["?", "Device", "Queue", "Allocator", "List", "Fence", "Resource", "Heap", "DescriptorHeap", "RootSignature", "PipelineState", "QueryHeap", "CommandSignature", "RootSignatureDeserializer", "PipelineLibrary", "Debug", "Blob", "SwapChain", "ShaderCache", "StateObject", "StateObjectProperties"];
                 let counts: Vec<String> = LIVE
                     .iter()
                     .enumerate()
@@ -93,7 +102,34 @@ fn count_objects() -> bool {
 /// The PE vtables, by generated index.
 static VTABLES: OnceLock<Vec<usize>> = OnceLock::new();
 
-/// `DOORS_INIT`: args[0] the vtable array, args[1] its length.
+/// Where each loaded DLL (d3d12.dll, dxgi.dll) keeps the dispatcher its calls jump straight to,
+/// and that dispatcher: see `doors_direct_dispatcher` in pe/d3d12/unixlib.c.
+static DIRECT: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+
+/// Whether `at` is code of Wine's own ntdll.so.
+fn in_wine(at: usize) -> bool {
+    // SAFETY: `dladdr` only looks the address up, and fills `info` in when it finds it.
+    unsafe {
+        let mut info: libc::Dl_info = std::mem::zeroed();
+        at != 0
+            && libc::dladdr(at as *const _, &mut info) != 0
+            && !info.dli_fname.is_null()
+            && std::ffi::CStr::from_ptr(info.dli_fname).to_bytes().ends_with(b"/ntdll.so")
+    }
+}
+
+/// Points the DLLs' calls at Wine's dispatcher, or back at the emulator's wrapper of it while
+/// `DOORS_D3D12_SKIP` names `directcalls`. Called at start-up and at each present.
+pub fn direct_calls() {
+    let on = !doors_d3d12::log::skipped("directcalls");
+    for &(slot, dispatcher) in DIRECT.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+        // SAFETY: `slot` is a pointer-sized global of a DLL that's never unloaded once in use.
+        unsafe { &*(slot as *const std::sync::atomic::AtomicUsize) }.store(if on { dispatcher } else { 0 }, Ordering::Relaxed);
+    }
+}
+
+/// `DOORS_INIT`: args[0] the vtable array, args[1] its length, args[2] what the DLL takes for
+/// Wine's own dispatcher (or 0), args[3] where to store it if it is.
 pub fn init(c: &mut Call) -> u32 {
     let (ptr, count) = (c.args[0] as *const usize, c.args[1] as usize);
     if ptr.is_null() || count != g::VTABLES {
@@ -103,6 +139,10 @@ pub fn init(c: &mut Call) -> u32 {
     // SAFETY: the PE side passes its `doors_vtables` array of `count` pointers.
     let tables = unsafe { std::slice::from_raw_parts(ptr, count) }.to_vec();
     let _ = VTABLES.set(tables);
+    if in_wine(c.args[2] as usize) && c.args[3] != 0 {
+        DIRECT.lock().unwrap_or_else(|e| e.into_inner()).push((c.args[3] as usize, c.args[2] as usize));
+        direct_calls();
+    }
     crate::status::SUCCESS
 }
 
@@ -184,6 +224,17 @@ pub fn create<T: Send + Sync>(vtable: usize, kind: Kind, iids: &'static [Guid], 
     Box::into_raw(Box::new(obj))
 }
 
+/// Makes an object and answers the game's `riid` with it, for its `void **` at `out`.
+#[allow(clippy::too_many_arguments)]
+pub fn make<T: Send + Sync>(vtable: usize, kind: Kind, iids: &'static [Guid], device: Option<&Header>, inner: T, riid: u64, out: u64) -> u64 {
+    let obj = create(vtable, kind, iids, device, inner);
+    // SAFETY: just created.
+    let header = unsafe { &(*obj).header };
+    let result = query(header, riid, out);
+    release(header);
+    result
+}
+
 /// The object behind a COM pointer from the game, if it's one of ours of this kind.
 ///
 /// # Safety
@@ -260,6 +311,9 @@ pub fn query(h: &Header, riid: u64, out: u64) -> u64 {
         // SAFETY: checked non-null above.
         unsafe { *ptr = h as *const Header as *mut c_void };
         return hr::S_OK;
+    }
+    if h.kind == Kind::StateObject && crate::state_object::PROPERTIES_IIDS.contains(&want) {
+        return crate::state_object::properties(h, riid, out);
     }
     // SAFETY: as above.
     unsafe { *ptr = std::ptr::null_mut() };

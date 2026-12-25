@@ -17,14 +17,21 @@
 //! - [`clear`] (macOS): clears limited to rectangles, drawn with Doors' own pipelines.
 //! - [`copy`] (macOS): buffer and texture copies with D3D12 placed footprints.
 //! - [`graphics`] (macOS): graphics pipelines, render passes, vertex buffers and draws.
+//! - [`tiled`] (macOS): reserved resources, tile mappings and `CopyTiles`.
+//! - [`resolve`] (macOS): `ResolveSubresourceRegion`, and values written straight to buffers.
+//! - [`acceleration`] (macOS): raytracing acceleration structures.
+//! - [`rays`] (macOS): ray tracing pipelines and `DispatchRays`.
 //! - [`indirect`] (macOS): `ExecuteIndirect` and command signatures.
 
+#[cfg(target_os = "macos")]
+pub mod acceleration;
 #[cfg(target_os = "macos")]
 pub mod barrier;
 #[cfg(target_os = "macos")]
 pub mod breadcrumbs;
 #[cfg(target_os = "macos")]
 pub mod clear;
+mod conservative;
 #[cfg(target_os = "macos")]
 pub(crate) mod watchdog;
 #[cfg(target_os = "macos")]
@@ -32,11 +39,25 @@ pub(crate) mod probe;
 #[cfg(target_os = "macos")]
 pub mod copy;
 pub mod dxbc;
+mod dxil_edit;
+pub mod logic;
+mod dxil_handles;
+pub mod dxil_library;
+pub mod dxil_filter;
 pub mod dxil_patch;
+mod dxbc_mesh;
+mod air_edit;
+pub mod dxil_corners;
+mod dxil_isoline;
+pub mod dxil_primitive;
+pub mod dxil_samples;
+pub mod dxil_views;
+mod dxil_status;
+mod dxil_stream;
 pub mod format;
 #[macro_use]
 pub mod log;
-mod later;
+pub mod later;
 pub mod pass_stats;
 #[cfg(target_os = "macos")]
 pub mod graphics;
@@ -54,7 +75,15 @@ pub mod present;
 #[cfg(target_os = "macos")]
 pub mod query;
 #[cfg(target_os = "macos")]
+pub mod rays;
+#[cfg(target_os = "macos")]
+pub mod resolve;
+#[cfg(target_os = "macos")]
+pub mod tiled;
+pub mod targets;
+#[cfg(target_os = "macos")]
 pub mod shader;
+pub mod stream_out;
 #[cfg(target_os = "macos")]
 pub mod shader_cache;
 
@@ -74,6 +103,7 @@ const _: () = {
     shared::<resource::DescriptorHeap>();
     shared::<resource::Sampler>();
     shared::<graphics::GraphicsPipeline>();
+    shared::<rays::RayPipeline>();
     shared::<shader::RootSignatureObject>();
     shared::<indirect::CommandSignature>();
     movable::<metal4::CommandList>();

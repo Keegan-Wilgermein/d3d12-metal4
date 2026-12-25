@@ -35,8 +35,11 @@ int main(int argc, char **argv)
     ID3D12Device5 *dev5 = NULL;
     CHECK(SUCCEEDED(ID3D12Device_QueryInterface(dev, &IID_ID3D12Device5, (void **)&dev5)) && (void *)dev5 == (void *)dev, "QueryInterface Device5 gives the same object");
     if (dev5) ID3D12Device5_Release(dev5);
-    ID3D12Device9 *dev9 = (void *)1;
-    CHECK(ID3D12Device_QueryInterface(dev, &IID_ID3D12Device9, (void **)&dev9) == E_NOINTERFACE && !dev9, "QueryInterface Device9 is refused");
+    ID3D12Device9 *dev9 = NULL;
+    CHECK(SUCCEEDED(ID3D12Device_QueryInterface(dev, &IID_ID3D12Device9, (void **)&dev9)) && (void *)dev9 == (void *)dev, "QueryInterface Device9 gives the same object");
+    if (dev9) ID3D12Device9_Release(dev9);
+    IUnknown *not_a_device = (void *)1;
+    CHECK(ID3D12Device_QueryInterface(dev, &IID_ID3D12Resource, (void **)&not_a_device) == E_NOINTERFACE && !not_a_device, "QueryInterface Resource is refused");
 
     CHECK(ID3D12Device_GetNodeCount(dev) == 1, "GetNodeCount");
     UINT inc = ID3D12Device_GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);

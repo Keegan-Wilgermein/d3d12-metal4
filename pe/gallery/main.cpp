@@ -63,6 +63,7 @@ static bool init_device()
     HMODULE dxgi = load_beside("dxgi_doors.dll");
     if (!d3d12) d3d12 = LoadLibraryA("d3d12.dll");
     if (!dxgi) dxgi = LoadLibraryA("dxgi.dll");
+    g.d3d12 = d3d12;
     auto create_device = (PFN_D3D12_CREATE_DEVICE)GetProcAddress(d3d12, "D3D12CreateDevice");
     auto create_factory = (HRESULT(WINAPI *)(UINT, REFIID, void **))GetProcAddress(dxgi, "CreateDXGIFactory2");
     if (!create_device || !create_factory) return false;
@@ -168,6 +169,9 @@ static void check(Entry &e)
     if (!bad.empty()) {
         e.status = FAIL;
         e.detail = bad;
+    } else if (size_t n = e.scene->checked()) {
+        e.status = OK;
+        e.detail = std::to_string(n) + " check(s) passed";
     } else if (probes.empty() && v.empty()) {
         e.status = OK;
         e.detail = "ran (nothing to compare)";

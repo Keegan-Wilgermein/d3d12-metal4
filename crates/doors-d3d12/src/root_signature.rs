@@ -1,7 +1,7 @@
 //! Serialized root signatures (`ID3D12Device::CreateRootSignature`).
 //!
 //! Apps hand D3D12 a blob from `D3D12SerializeVersionedRootSignature`, or a compiled shader that
-//! carries one: a DXBC container with an `RTS0` part. This parses version 1.0 and 1.1 into
+//! carries one: a DXBC container with an `RTS0` part. This parses versions 1.0 to 1.2 into
 //! [`RootSignature`], which [`crate::shader`] gives Metal Shader Converter to lay out a shader's
 //! top-level argument buffer. Pure data, no Metal.
 
@@ -68,6 +68,8 @@ pub struct StaticSampler {
     pub register: u32,
     pub space: u32,
     pub visibility: u32,
+    /// `D3D12_SAMPLER_FLAGS`: 1 an integer border color, 2 coordinates in texels.
+    pub flags: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,10 +137,10 @@ impl RootSignature {
         let data = rts0(blob)?;
         let r = Reader(data);
         let version = r.u32(0)?;
-        if !(1..=2).contains(&version) {
+        if !(1..=3).contains(&version) {
             return err(format!("version {version}"));
         }
-        let v11 = version == 2;
+        let v11 = version >= 2;
         let (count, params_at) = (r.u32(4)? as usize, r.u32(8)? as usize);
         let (samplers, samplers_at) = (r.u32(12)? as usize, r.u32(16)? as usize);
         let flags = r.u32(20)?;
@@ -187,7 +189,8 @@ impl RootSignature {
 
         let mut static_samplers = Vec::with_capacity(samplers);
         for i in 0..samplers {
-            let at = samplers_at + 52 * i;
+            // Version 1.2 gave them flags.
+            let at = samplers_at + if version >= 3 { 56 } else { 52 } * i;
             static_samplers.push(StaticSampler {
                 filter: r.u32(at)?,
                 address: [r.u32(at + 4)?, r.u32(at + 8)?, r.u32(at + 12)?],
@@ -200,6 +203,7 @@ impl RootSignature {
                 register: r.u32(at + 40)?,
                 space: r.u32(at + 44)?,
                 visibility: r.u32(at + 48)?,
+                flags: if version >= 3 { r.u32(at + 52)? } else { 0 },
             });
         }
         Ok(Self { version, parameters, static_samplers, flags })
@@ -210,7 +214,7 @@ impl RootSignature {
     /// The `RTS0` part for this signature, in the layout [`RootSignature::parse`] reads
     /// (`D3D12SerializeRootSignature` and `D3D12SerializeVersionedRootSignature`).
     pub fn serialize(&self) -> Vec<u8> {
-        let v11 = self.version == 2;
+        let v11 = self.version >= 2;
         let mut out = Vec::new();
         let put = |out: &mut Vec<u8>, v: u32| out.extend(v.to_le_bytes());
         let header = 24;
@@ -287,6 +291,9 @@ impl RootSignature {
             for v in [s.register, s.space, s.visibility] {
                 put(&mut out, v);
             }
+            if self.version >= 3 {
+                put(&mut out, s.flags);
+            }
         }
         out
     }
@@ -350,6 +357,10 @@ mod tests {
             }
         }
         assert_eq!(RootSignature::parse(&v10.serialize()).unwrap(), v10, "version 1.0 layout");
+        let mut v12 = rs.clone();
+        v12.version = 3;
+        v12.static_samplers.iter_mut().for_each(|s| s.flags = 2);
+        assert_eq!(RootSignature::parse(&v12.serialize()).unwrap(), v12, "version 1.2 layout");
     }
 
     #[test]

@@ -28,7 +28,7 @@ spoils the scenes after it, and those show up as failed.
 
 ## Scenes
 
-Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The first run: 27 ok, 5 failed, 4 errors, 9 unsupported.)
+Status on an M3, 2026-12-25, the whole gallery: 70 ok, 0 failed, 0 errors, 3 unsupported.
 
 ### Basics
 
@@ -55,8 +55,13 @@ Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The fir
 | multiple render targets | One draw into RGBA8, RGBA16F, R32F and RG8 targets, each shown | ok |
 | MSAA resolve | 4x MSAA draw, ResolveSubresource, partly covered edge pixels | ok |
 | alpha to coverage | Alpha 0.5 into 4x MSAA with AlphaToCoverageEnable: about 50% grey after the resolve | ok (was ignored) |
-| logic ops | XOR on an R8G8B8A8_UINT target | unsupported (OutputMergerLogicOp false) |
-| conservative raster | A sub-pixel quad missing every pixel centre must still shade its pixel | unsupported (tier 0) |
+| logic ops | XOR on an R8G8B8A8_UINT target | ok |
+| every logic op | All sixteen, on several formats | ok |
+| rasterizer-ordered views | Overlapping draws that read and write one UAV in order | ok |
+| stencil reference from the shader | SV_StencilRef, a value a pixel, written with REPLACE | ok |
+| render passes | `BeginRenderPass` with its load and store operations and resolves | ok |
+| conservative raster | A sub-pixel quad missing every pixel centre must still shade its pixel | ok |
+| conservative triangles | Slivers, clipping and attributes, with and without a geometry shader | ok |
 
 ### Resources
 
@@ -64,7 +69,15 @@ Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The fir
 |---|---|---|
 | texture formats | 16 formats sampled: RGBA8, sRGB, BGRA8, RGB10A2, R11G11B10F, RGBA16F, RGBA32F, R16, R8, RG8, B5G6R5, BC1, BC3, BC4, BC5, BC7 | ok |
 | samplers | WRAP, MIRROR, CLAMP, BORDER (white border), LINEAR, sampler MinLOD; a static sampler; SampleCmp on R32_FLOAT | ok. Arbitrary border colours can't be: Metal has transparent black, opaque black and opaque white only; others snap to the nearest and are logged |
-| min/max filters | MINIMUM and MAXIMUM sampler filters, as depth pyramids use: heap and static samplers, point and linear mip filters, a texel's centre, across two mips | unsupported on GPUs before the M5, which average (the scene samples once to find out, as D3D12 has no capability for it). Not yet run on an M5 |
+| min/max filters, min/max sampling | MINIMUM and MAXIMUM sampler filters: heap and static samplers, every way to sample, arrays and 3D textures | ok (in the shader before the M5; not yet run on an M5) |
+| samplers in texels | `CreateSampler2` with unnormalized coordinates | ok |
+| UAV counters | Append and consume, `IncrementCounter`, views without a counter | ok |
+| tiled resources | Mapping, remapping and copying tiles; reads of unmapped ones | ok |
+| UAV barriers in a pass | Draws in one pass whose pixel shaders read what the last draw's wrote elsewhere | ok (every pixel was wrong: the pass now ends at such a barrier) |
+| targets shaders write to | Targets that allow unordered access, compressed until first written that way, through every kind of barrier and copy (`DOORS_D3D12_COMPRESS_WRITABLE=1` forces it on all) | ok |
+| enhanced barriers | `Barrier()` with global, buffer and texture barriers | ok |
+| mapped status | `CheckAccessFullyMapped` | ok |
+| device methods | The newer interfaces of the device, its resources and queues | ok |
 | texture types | 2D array, cube, 3D, mip by SampleLevel, SRV ResourceMinLODClamp, array SRV from slice 1, 1D texture, SRV MostDetailedMip | ok (MinLOD clamp and 1D textures were wrong) |
 | copies | Buffer to texture region, texture box copies, CopyBufferRegion then a footprint at an offset, CopyResource | ok |
 | root arguments | Root constants, root CBV, root SRV, root UAV, a descriptor table of CBV + SRV | ok |
@@ -79,8 +92,13 @@ Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The fir
 | geometry shader | Points expanded to quads; SV_RenderTargetArrayIndex into a 2-slice array | ok |
 | tessellation | Hull + domain shaders (quad domain, factor 6) colouring by SV_DomainLocation, probing the outer ring, over a depth-only pass with no pixel shader | ok (emulated with mesh shaders; patches lost their outer ring until Doors bound the converter's tessellator lookup tables) |
 | shader model 5 | About 130 operations in one compute shader, compiled as cs_5_1 (DXBC) and cs_6_0 (DXIL), must give the same numbers; a square per result | ok (Wine's compiler lacks a few functions, which are then left out) |
-| stream output | VS output captured to a stream-output buffer, with the filled-size counter | **error**: not supported. Metal has no stream-output stage; the converter only offers it inside geometry-shader emulation, and D3D12 games rarely use it |
-| 16-bit shader math | float16_t, int16_t, uint16_t arithmetic (SM 6.2, `-enable-16bit-types`) | unsupported (Native16BitShaderOpsSupported false) |
+| stream output | VS output captured to a stream-output buffer, with the filled-size counter | ok |
+| stream output of vertex shaders, of geometry shaders | Topologies, instances, several buffers and streams, overflow | ok |
+| 16-bit shader math, 16-bit types in memory | float16_t, int16_t, uint16_t arithmetic and buffers (SM 6.2, `-enable-16bit-types`) | ok |
+| barycentrics | SV_Barycentrics and `GetAttributeAtVertex` | ok |
+| sample positions in shaders | `GetSamplePosition`, `GetRenderTargetSamplePosition` | ok |
+| shader model 5 geometry, shader model 5 tessellation | The same shaders as DXBC and DXIL must draw the same picture | ok |
+| pipeline libraries | Storing, loading and serializing pipelines | ok |
 
 ### Compute
 
@@ -90,25 +108,23 @@ Status on an M3 (2026-12-14): 36 ok, 0 failed, 1 error, 11 unsupported. (The fir
 | UAV-only draws | Draws with no render or depth target, counting pixels in an R32_UINT UAV (Unreal's distance-field shadow culling) | ok |
 | typed UAV loads | Read-modify-write of RG16F, R11G11B10F and RGBA8 UAVs after ClearUnorderedAccessViewFloat | ok |
 | ExecuteIndirect | Root constants + draws with a GPU count buffer; an indirect dispatch | ok |
+| ExecuteIndirect of buffers | Commands that change vertex and index buffers; draws through geometry shaders and tessellation | ok |
 | mip generation | Compute-built mip chain, one dispatch per mip, with per-mip UAVs/SRVs and subresource barriers | ok |
 | wave intrinsics | WaveGetLaneCount, WaveActiveSum, WavePrefixSum, WaveReadLaneFirst, WaveActiveBallot, QuadReadAcrossX, WaveIsFirstLane, WaveGetLaneIndex checked on the CPU | ok |
 | async queues | Compute and copy queues feeding the direct queue through fences and queue waits | ok |
 | queries + predication | Occlusion and binary occlusion queries, ResolveQueryData, SetPredication, timestamps | ok (`SetPredication` was missing) |
+| pipeline statistics | Vertices, primitives and invocations | ok |
 
 ### Advanced
 
 | Scene | What it tests | Status |
 |---|---|---|
-| mesh shaders | DispatchMesh of two groups, pipeline built from a pipeline state stream | unsupported (MeshShaderTier 0) |
+| mesh shaders, amplification shaders | DispatchMesh of two groups, pipeline built from a pipeline state stream; payloads | ok |
+| view instancing | SV_ViewID, viewport and array offsets, masks; vertex, geometry and mesh shaders, indexed and indirect draws | ok |
 | variable-rate shading | RSSetShadingRate(2x2) cutting pixel shader invocations | unsupported (tier 0) |
-| ray tracing | DXR (feature report only for now) | unsupported (RaytracingTier 0) |
-| sampler feedback | (feature report only for now) | unsupported (tier 0) |
-| tiled resources | (feature report only for now) | unsupported (tier 0) |
-| enhanced barriers | (feature report only for now) | unsupported |
+| inline ray tracing, ray tracing pipelines | `RayQuery`; `DispatchRays` with hit groups, any-hit, intersection and callable shaders | ok |
 | 64-bit atomics | InterlockedMax on uint64 in a structured buffer and an R32G32_UINT texture (SM 6.6) | ok |
 | 64-bit groupshared atomics | InterlockedMax on a groupshared uint64 | unsupported: Metal has no 64-bit threadgroup atomics, and the converter's output for them crashed Metal's compiler; Doors no longer reports the feature |
-
-The report-only scenes get a real test once Doors reports the feature.
 
 ## Gaps found, and what became of them
 
@@ -126,10 +142,9 @@ The report-only scenes get a real test once Doors reports the feature.
 6. **Alpha-to-coverage**: fixed.
 7. **Dual-source blending**: fixed.
 8. **Custom border colours**: a Metal limit; snapped and logged.
-9. **Stream output**: not supported (see above).
+9. **Stream output**: implemented.
 
 Along the way: ExecuteIndirect with a count buffer (or a predicate) and no per-command root
 arguments drew with the previous draw's root arguments; fixed.
 
-Not reported at all: logic ops, conservative rasterization, native 16-bit shader ops, mesh
-shaders, VRS, ray tracing, sampler feedback, tiled resources, enhanced barriers.
+Not reported at all: variable-rate shading, sampler feedback, 64-bit groupshared atomics.

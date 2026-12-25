@@ -41,6 +41,11 @@ static BOOL CALLBACK init(INIT_ONCE *once, void *param, void **context)
     }
     c.args[0] = (UINT_PTR)doors_vtables;
     c.args[1] = doors_vtable_count;
+    c.args[2] = (UINT_PTR)doors_find_direct_dispatcher();
+    c.args[3] = (UINT_PTR)&doors_direct_dispatcher;
+    /* The Unix side keeps pointers into this DLL from here on, so it must never be unloaded. */
+    HMODULE pinned;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (const WCHAR *)doors_vtables, &pinned);
     init_status = doors_unix_call(DOORS_INIT, &c);
     if (init_status) note("was refused by doors_d3d12.so (a mismatched build?)", init_status);
     else

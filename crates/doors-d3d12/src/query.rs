@@ -5,7 +5,9 @@
 //!   ([`Device::timestamp_frequency`], which `GetTimestampFrequency` reports).
 //! - Occlusion queries count samples into the heap's visibility-result buffer, which the render
 //!   pass is opened with; a query spans draws within one pass, as Metal counts per pass.
-//! - Pipeline statistics have no Metal equivalent: they resolve to zeros.
+//! - Pipeline statistics have no Metal equivalent. The vertices, primitives and compute threads
+//!   of direct draws and dispatches are counted here instead, as if nothing were reused, clipped
+//!   or culled; pixel shader invocations, and what's drawn indirectly, count as none.
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -24,6 +26,8 @@ pub enum QueryHeapKind {
     Occlusion,
     Timestamp,
     PipelineStatistics,
+    /// What stream output wrote ([`crate::stream_out`]).
+    StreamOutput,
 }
 
 /// Entries per Metal counter heap: Metal's limit. Larger D3D12 heaps are several of them.
@@ -33,7 +37,7 @@ pub struct QueryHeap {
     kind: QueryHeapKind,
     count: u32,
     timestamps: Vec<Retained<ProtocolObject<dyn MTL4CounterHeap>>>,
-    /// Occlusion results, 8 bytes per query.
+    /// Occlusion results, 8 bytes per query; stream output's counts, 16.
     visibility: Option<Buffer>,
 }
 
@@ -49,6 +53,55 @@ impl QueryHeap {
 
 /// `D3D12_QUERY_DATA_PIPELINE_STATISTICS`: eleven 64-bit counters.
 const STATISTICS_SIZE: u64 = 88;
+/// `D3D12_QUERY_DATA_SO_STATISTICS`: primitives written, and those there'd have been room to need.
+const STREAM_SIZE: u64 = 16;
+
+/// What a list has drawn and dispatched so far, in `D3D12_QUERY_DATA_PIPELINE_STATISTICS`'s order.
+#[derive(Debug, Default)]
+pub(crate) struct Statistics {
+    totals: [u64; 11],
+    /// Open queries, and the totals when they began.
+    open: Vec<(u64, [u64; 11])>,
+}
+
+impl Statistics {
+    pub(crate) fn dispatched(&mut self, groups: [u32; 3], threads: [u32; 3]) {
+        self.totals[10] += groups.iter().chain(&threads).map(|n| u64::from(*n)).product::<u64>();
+    }
+}
+
+impl CommandList {
+    pub(crate) fn count_draw(&mut self, args: &[u32; 5]) {
+        if self.statistics.open.is_empty() {
+            return;
+        }
+        let (count, instances) = (args[0], u64::from(args[1]));
+        let pipeline = self.graphics.pipeline.as_ref().and_then(|p| p.geometry);
+        let primitives = match pipeline.and_then(|g| g.tessellation) {
+            Some(t) => count / t.control_points.max(1),
+            None => match self.ir_topology() {
+                Some((_, _, overlap @ 1..)) => count.saturating_sub(overlap),
+                Some((_, per_primitive, _)) => count / per_primitive,
+                None => 0,
+            },
+        };
+        let (vertices, primitives) = (u64::from(count) * instances, u64::from(primitives) * instances);
+        let t = &mut self.statistics.totals;
+        // IAVertices, IAPrimitives, VSInvocations, GSInvocations, GSPrimitives, CInvocations,
+        // CPrimitives, PSInvocations, HSInvocations, DSInvocations, CSInvocations.
+        for (i, n) in [(0, vertices), (1, primitives), (2, vertices)] {
+            t[i] += n;
+        }
+        match pipeline {
+            None => {
+                t[5] += primitives;
+                t[6] += primitives;
+            }
+            Some(g) if g.tessellation.is_some() => t[8] += primitives,
+            Some(g) => t[3] += primitives * u64::from(g.gs_instances.max(1)),
+        }
+    }
+}
 
 impl Device {
     /// `CreateQueryHeap`.
@@ -73,7 +126,8 @@ impl Device {
                 (heaps, None)
             }
             QueryHeapKind::Occlusion => (Vec::new(), Some(self.buffer(count as usize * 8, Storage::Shared)?)),
-            QueryHeapKind::PipelineStatistics => (Vec::new(), None),
+            QueryHeapKind::StreamOutput => (Vec::new(), Some(self.buffer(count as usize * STREAM_SIZE as usize, Storage::Shared)?)),
+            QueryHeapKind::PipelineStatistics => (Vec::new(), Some(self.buffer(count as usize * STATISTICS_SIZE as usize, Storage::Shared)?)),
         };
         Ok(QueryHeap { kind, count, timestamps, visibility })
     }
@@ -116,6 +170,25 @@ impl CommandList {
             crate::invalid!("BeginQuery past the heap's end");
             return;
         }
+        if heap.kind == QueryHeapKind::StreamOutput {
+            // D3D12_QUERY_TYPE_SO_STATISTICS_STREAM0 is 4.
+            if let Some(query) = self.stream.queries.get_mut(query_type.wrapping_sub(4) as usize) {
+                *query = buffer.gpu_address() + u64::from(index) * STREAM_SIZE;
+                self.barrier.add(MTLStages::Dispatch | MTLStages::Blit, MTLStages::Blit);
+                self.end_compute();
+                let range = NSRange { location: (u64::from(index) * STREAM_SIZE) as usize, length: STREAM_SIZE as usize };
+                // SAFETY: the index was checked against the heap.
+                unsafe { self.compute().fillBuffer_range_value(&buffer.buffer, range, 0) };
+                self.barrier.add(MTLStages::Blit, MTLStages::Dispatch | MTLStages::Blit);
+            }
+            return;
+        }
+        if heap.kind == QueryHeapKind::PipelineStatistics {
+            let query = buffer.gpu_address() + u64::from(index) * STATISTICS_SIZE;
+            self.statistics.open.retain(|q| q.0 != query);
+            self.statistics.open.push((query, self.statistics.totals));
+            return;
+        }
         // The pass must be opened with this heap's buffer.
         let same = self.graphics.visibility.as_ref().is_some_and(|b| std::ptr::eq(&**b, &*buffer.buffer));
         if !same {
@@ -134,7 +207,7 @@ impl CommandList {
     }
 
     /// `EndQuery`: stops counting, or writes a timestamp.
-    pub fn end_query(&mut self, heap: &QueryHeap, _query_type: u32, index: u32) {
+    pub fn end_query(&mut self, heap: &QueryHeap, query_type: u32, index: u32) {
         if index >= heap.count {
             crate::invalid!("EndQuery past the heap's end");
             return;
@@ -159,7 +232,29 @@ impl CommandList {
                     unsafe { enc.setVisibilityResultMode_offset(MTLVisibilityResultMode::Disabled, 0) };
                 }
             }
-            QueryHeapKind::PipelineStatistics => {}
+            QueryHeapKind::StreamOutput => {
+                if let Some(query) = self.stream.queries.get_mut(query_type.wrapping_sub(4) as usize) {
+                    *query = 0;
+                }
+            }
+            QueryHeapKind::PipelineStatistics => {
+                let Some(buffer) = &heap.visibility else { return };
+                let query = buffer.gpu_address() + u64::from(index) * STATISTICS_SIZE;
+                let Some(at) = self.statistics.open.iter().position(|q| q.0 == query) else {
+                    crate::invalid!("EndQuery of statistics that never began");
+                    return;
+                };
+                let (_, before) = self.statistics.open.swap_remove(at);
+                let totals = self.statistics.totals;
+                let words: Vec<(u64, u32)> = (0..11)
+                    .flat_map(|i| {
+                        let n = totals[i] - before[i];
+                        let to = query + 8 * i as u64;
+                        [(to, n as u32), (to + 4, (n >> 32) as u32)]
+                    })
+                    .collect();
+                self.write_buffer_immediate(&words);
+            }
         }
     }
 
@@ -211,12 +306,17 @@ impl CommandList {
                 self.barrier.add(MTLStages::Fragment, MTLStages::Blit);
                 self.copy_buffer_region(dst, offset, src, u64::from(start) * 8, u64::from(count) * 8);
             }
+            QueryHeapKind::StreamOutput => {
+                let src = heap.visibility.as_ref().expect("a stream output heap");
+                self.end_compute();
+                self.barrier.add(MTLStages::Dispatch, MTLStages::Blit);
+                self.copy_buffer_region(dst, offset, src, u64::from(start) * STREAM_SIZE, u64::from(count) * STREAM_SIZE);
+            }
             QueryHeapKind::PipelineStatistics => {
-                let len = u64::from(count) * STATISTICS_SIZE;
-                let enc = self.compute();
-                // SAFETY: the app's destination range.
-                unsafe { enc.fillBuffer_range_value(&dst.buffer, objc2_foundation::NSRange { location: offset as usize, length: len as usize }, 0) };
-                self.crumb(|| format!("ResolveQueryData statistics fill ({len} bytes at {offset})"));
+                let src = heap.visibility.as_ref().expect("a statistics heap");
+                self.end_compute();
+                self.barrier.add(MTLStages::Dispatch, MTLStages::Blit);
+                self.copy_buffer_region(dst, offset, src, u64::from(start) * STATISTICS_SIZE, u64::from(count) * STATISTICS_SIZE);
             }
         }
     }

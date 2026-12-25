@@ -287,6 +287,15 @@ struct MinMaxFilters : Scene {
     static constexpr float WANT[8] = {8.5f / 16, 6.0f / 16, 11.0f / 16, 11.0f / 16, 0.25f, 6.0f / 16, 0.25f, 1.0f};
     std::string init() override
     {
+        samps = alloc_sampler(5);
+        const D3D12_FILTER f[5] = {D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT,
+                                   D3D12_FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR,
+                                   D3D12_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR};
+        for (UINT i = 0; i < 5; i++) {
+            auto a = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            D3D12_SAMPLER_DESC sd = {f[i], a, a, a, 0, 1, D3D12_COMPARISON_FUNC_NEVER, {}, 0, D3D12_FLOAT32_MAX};
+            g.dev->CreateSampler(&sd, {samps.cpu.ptr + (SIZE_T)i * g.sampler_inc});
+        }
         rs = root_signature(MINMAX_SRC);
         Blob c = compile(MINMAX_SRC, "cs", "cs_6_0");
         if (!rs || !c.ok()) return "shaders";
@@ -301,15 +310,6 @@ struct MinMaxFilters : Scene {
         upload_texture(t, 1, m1, 8, D3D12_RESOURCE_STATE_COPY_DEST, SR);
         srv = alloc_view();
         srv_2d(t, srv);
-        samps = alloc_sampler(5);
-        const D3D12_FILTER f[5] = {D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT,
-                                   D3D12_FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT, D3D12_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR,
-                                   D3D12_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR};
-        for (UINT i = 0; i < 5; i++) {
-            auto a = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-            D3D12_SAMPLER_DESC sd = {f[i], a, a, a, 0, 1, D3D12_COMPARISON_FUNC_NEVER, {}, 0, D3D12_FLOAT32_MAX};
-            g.dev->CreateSampler(&sd, {samps.cpu.ptr + (SIZE_T)i * g.sampler_inc});
-        }
         out = buffer(32, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
         immediate([&](ID3D12GraphicsCommandList *l) {
             bind_heaps(l);

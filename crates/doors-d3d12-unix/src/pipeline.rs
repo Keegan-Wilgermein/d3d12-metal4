@@ -1,10 +1,13 @@
 //! `ID3D12RootSignature` and `ID3D12PipelineState`.
 
 use std::ffi::CStr;
+use std::sync::Arc;
 
 use doors_d3d12::graphics::{self, Blend, DepthStencil, GraphicsPipeline, GraphicsPipelineDesc, InputElement, Rasterizer, StencilFace};
+use doors_d3d12::logic::{LogicOp, Outputs};
 use doors_d3d12::metal4::Pipeline;
-use doors_d3d12::shader::{self, RootSignatureObject, Stage};
+use doors_d3d12::stream_out::{Declaration, StreamOutput};
+use doors_d3d12::shader::{self, ConverterRootSignature, RootSignatureObject, Stage};
 
 use crate::Call;
 use crate::com::{self, Guid, Kind, Object, hr};
@@ -13,7 +16,8 @@ use crate::generated as g;
 use crate::types::{self, ComputePipelineStateDesc, GraphicsPipelineStateDesc, InputElementDesc};
 
 pub struct RootSignature {
-    pub core: RootSignatureObject,
+    /// Shared with the state objects it's associated in.
+    pub core: Arc<RootSignatureObject>,
 }
 
 static RS_IIDS: [Guid; 3] = [g::IID_ID3D12OBJECT, g::IID_ID3D12DEVICECHILD, g::IID_ID3D12ROOTSIGNATURE];
@@ -26,17 +30,20 @@ pub fn create_root_signature(dev: &Object<Device>, c: &Call) -> u64 {
     }
     // SAFETY: the game's blob of `len` bytes.
     let blob = unsafe { std::slice::from_raw_parts(data, len) };
-    let core = match dev.inner.core.root_signature(blob) {
-        Ok(rs) => rs,
+    match dev.inner.core.root_signature(blob) {
+        Ok(rs) => hand_root_signature(dev, Arc::new(rs), c.args[4], c.args[5]),
         Err(e) => {
             doors_d3d12::unsupported!("CreateRootSignature: {e}");
-            return hr::E_INVALIDARG;
+            hr::E_INVALIDARG
         }
-    };
+    }
+}
+
+pub fn hand_root_signature(dev: &Object<Device>, core: Arc<RootSignatureObject>, riid: u64, out: u64) -> u64 {
     let obj = com::create(g::VTBL_ID3D12ROOTSIGNATURE, Kind::RootSignature, &RS_IIDS, Some(&dev.header), RootSignature { core });
     // SAFETY: just created.
     let header = unsafe { &(*obj).header };
-    let result = com::query(header, c.args[4], c.args[5]);
+    let result = com::query(header, riid, out);
     com::release(header);
     result
 }
@@ -58,6 +65,16 @@ pub fn pipeline_state<'a>(ptr: u64) -> Option<&'a Object<PipelineState>> {
     unsafe { com::get::<PipelineState>(ptr, Kind::PipelineState) }
 }
 
+/// `GetCachedBlob`. The compiled shaders are kept by Doors' own caches ([`crate::library`]
+/// explains), so there's nothing to say in it; a `CachedPSO` given back is ignored.
+pub fn method(index: usize, c: &mut Call) -> Option<u64> {
+    if index != g::ID3D12PIPELINESTATE_GETCACHEDBLOB {
+        return None;
+    }
+    pipeline_state(c.args[0])?;
+    Some(com::hand_out(c.args[1], crate::blob::new(b"DOORSPSO".to_vec())))
+}
+
 fn hand(dev: &Object<Device>, pso: PipelineState, riid: u64, out: u64) -> u64 {
     let obj = com::create(g::VTBL_ID3D12PIPELINESTATE, Kind::PipelineState, &PSO_IIDS, Some(&dev.header), pso);
     // SAFETY: just created.
@@ -68,7 +85,7 @@ fn hand(dev: &Object<Device>, pso: PipelineState, riid: u64, out: u64) -> u64 {
 }
 
 fn convert(bytes: &[u8], stage: Stage, rs: &RootSignatureObject) -> Option<shader::Converted> {
-    convert_dual(bytes, stage, rs, false)
+    convert_outputs(bytes, stage, &rs.converter, &Outputs::default())
 }
 
 /// Whether render target 0 blends with the pixel shader's second output (D3D12_BLEND_SRC1_*).
@@ -78,16 +95,18 @@ fn dual_source(d: &types::GraphicsPipelineStateDesc) -> bool {
     b.BlendEnable != 0 && [b.SrcBlend, b.DestBlend, b.SrcBlendAlpha, b.DestBlendAlpha].into_iter().any(src1)
 }
 
-fn convert_dual(bytes: &[u8], stage: Stage, rs: &RootSignatureObject, dual: bool) -> Option<shader::Converted> {
+fn convert_outputs(bytes: &[u8], stage: Stage, rs: &ConverterRootSignature, outputs: &Outputs) -> Option<shader::Converted> {
     let entry = match stage {
         Stage::Vertex => "doors_vs",
         Stage::Fragment => "doors_ps",
         Stage::Geometry => "doors_gs",
         Stage::Hull => "doors_hs",
         Stage::Domain => "doors_ds",
-        Stage::Compute => "doors_cs",
+        Stage::Mesh => "doors_ms",
+        Stage::Amplification => "doors_as",
+        _ => "doors_cs",
     };
-    shader::convert_with_options(bytes, entry, stage, Some(&rs.converter), dual).ok()
+    shader::convert_with_options(bytes, entry, stage, Some(rs), outputs).ok()
 }
 
 /// A short name for a shader's bytecode, for breadcrumbs. With `DOORS_D3D12_DUMP_DXIL` set to
@@ -105,15 +124,6 @@ fn shader_id(bytes: &[u8]) -> String {
         }
     }
     id
-}
-
-/// Whether a DXBC container carries a DXIL part (shader model 6+).
-fn dxbc_has_dxil(bytes: &[u8]) -> bool {
-    let u32_at = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
-    let Some(parts) = u32_at(28) else { return false };
-    (0..parts as usize).any(|i| {
-        u32_at(32 + 4 * i).and_then(|off| bytes.get(off as usize..off as usize + 4)).is_some_and(|f| f == b"DXIL")
-    })
 }
 
 /// The desc's `D3D12_INPUT_LAYOUT_DESC`.
@@ -145,73 +155,250 @@ fn input_layout(d: &GraphicsPipelineStateDesc) -> Vec<InputElement> {
 pub fn create_graphics(dev: &Object<Device>, c: &Call) -> u64 {
     // SAFETY: a `const D3D12_GRAPHICS_PIPELINE_STATE_DESC *`.
     let Some(d) = (unsafe { types::read::<GraphicsPipelineStateDesc>(c.args[1]) }) else { return hr::E_INVALIDARG };
-    graphics_from(dev, &d, c.args[2], c.args[3])
+    graphics_from(dev, &d, &Extra::default(), c.args[2], c.args[3])
 }
 
-fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64, out: u64) -> u64 {
-    let d = *d;
-    let Some(rs) = root_signature(d.pRootSignature) else {
-        doors_d3d12::unsupported!("CreateGraphicsPipelineState without a root signature (one embedded in the shaders)");
-        return hr::E_INVALIDARG;
+/// What pipeline state streams can say that `D3D12_GRAPHICS_PIPELINE_STATE_DESC` can't.
+#[derive(Default)]
+struct Extra {
+    depth_bounds: bool,
+    /// The back face's stencil read and write masks.
+    back_masks: Option<(u8, u8)>,
+    /// A fractional depth bias.
+    depth_bias: Option<f32>,
+    /// Mesh and amplification shaders, in place of the vertex stages.
+    mesh: Option<types::ShaderBytecode>,
+    amplification: Option<types::ShaderBytecode>,
+    views: ViewInstancing,
+}
+
+/// The root signature a pipeline uses: the one given, or the one its shaders carry.
+enum Root<'a> {
+    Given(&'a Arc<RootSignatureObject>),
+    Embedded(Arc<RootSignatureObject>),
+}
+
+impl Root<'_> {
+    fn shared(&self) -> Arc<RootSignatureObject> {
+        match self {
+            Root::Given(r) => (*r).clone(),
+            Root::Embedded(r) => r.clone(),
+        }
+    }
+}
+
+impl std::ops::Deref for Root<'_> {
+    type Target = RootSignatureObject;
+    fn deref(&self) -> &RootSignatureObject {
+        match self {
+            Root::Given(r) => r,
+            Root::Embedded(r) => r,
+        }
+    }
+}
+
+fn root_for<'a>(dev: &Object<Device>, given: u64, shaders: &[types::ShaderBytecode]) -> Option<Root<'a>> {
+    if given != 0 {
+        return root_signature(given).map(|r| Root::Given(&r.inner.core));
+    }
+    // SAFETY: bytecode from the desc, valid for the call.
+    let embedded = shaders.iter().filter_map(|s| unsafe { s.bytes() }).find_map(|b| dev.inner.core.root_signature(b).ok());
+    if embedded.is_none() {
+        doors_d3d12::invalid!("a pipeline with no root signature, given or in its shaders");
+    }
+    embedded.map(|rs| Root::Embedded(Arc::new(rs)))
+}
+
+/// `D3D12_VIEW_INSTANCING_DESC`.
+#[derive(Default)]
+struct ViewInstancing {
+    /// What each view adds to the viewport and render target array indices.
+    views: Vec<[u32; 2]>,
+    masked: bool,
+}
+
+fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, extra: &Extra, riid: u64, out: u64) -> u64 {
+    let ViewInstancing { views, masked } = &extra.views;
+    // SAFETY: bytecode from the desc, valid for the call.
+    let reads_view = [Some(d.VS), Some(d.PS), Some(d.DS), Some(d.HS), Some(d.GS), extra.mesh, extra.amplification]
+        .iter()
+        .flatten()
+        .any(|s| unsafe { s.bytes() }.is_some_and(doors_d3d12::dxil_views::reads_view));
+    // Draws go once for each view: with one that changes nothing, as for any other pipeline.
+    let instanced = views.len() > 1 || views.first().is_some_and(|v| *v != [0, 0]) || *masked;
+    let mut pipeline = match graphics_of_view(dev, d, extra, instanced.then_some(0)) {
+        Ok(p) => p,
+        Err(e) => return e,
     };
+    if instanced {
+        let mut each = Vec::with_capacity(views.len());
+        for (i, offsets) in views.iter().enumerate() {
+            let own = if i > 0 && reads_view { graphics_of_view(dev, d, extra, Some(i as u32)) } else { Ok(pipeline.clone()) };
+            match own {
+                Ok(p) => each.push((p, *offsets)),
+                Err(e) => return e,
+            }
+        }
+        pipeline.views = Some(Arc::new(doors_d3d12::graphics::Views { each, masked: *masked }));
+    }
+    hand(dev, PipelineState::Graphics(pipeline), riid, out)
+}
+
+/// The pipeline, or one view of it if it has any: its shaders' `SV_ViewID` is `view`, else 0.
+fn graphics_of_view(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, extra: &Extra, view: Option<u32>) -> Result<GraphicsPipeline, u64> {
+    let (mut d, mut mesh, mut amplification) = (*d, extra.mesh, extra.amplification);
+    let mut shaders = [Some(&mut d.VS), Some(&mut d.PS), Some(&mut d.DS), Some(&mut d.HS), Some(&mut d.GS), mesh.as_mut(), amplification.as_mut()];
+    // SAFETY: bytecode from the desc, valid for the call.
+    let told: Vec<_> = shaders.iter().map(|s| s.as_ref().and_then(|s| unsafe { s.bytes() }).and_then(|b| doors_d3d12::dxil_views::of_view(b, view.unwrap_or(0)))).collect();
+    for (shader, told) in shaders.iter_mut().zip(&told) {
+        if let (Some(shader), Some(b)) = (shader, told) {
+            // `told` lives as long as this call.
+            **shader = types::ShaderBytecode { pShaderBytecode: b.as_ptr() as u64, BytecodeLength: b.len() };
+        }
+    }
+    let Some(rs) = root_for(dev, d.pRootSignature, &[mesh.unwrap_or(d.VS), d.PS, d.DS, d.HS, d.GS]) else { return Err(hr::E_INVALIDARG) };
     // SAFETY: bytecode pointers from the desc, valid for the call.
     let (hs_bytes, ds_bytes) = (unsafe { d.HS.bytes() }, unsafe { d.DS.bytes() });
     if hs_bytes.is_some() != ds_bytes.is_some() {
         doors_d3d12::invalid!("CreateGraphicsPipelineState with a hull shader but no domain shader, or the reverse");
-        return hr::E_INVALIDARG;
+        return Err(hr::E_INVALIDARG);
     }
-    if hs_bytes.is_some() && d.GS.BytecodeLength != 0 {
-        doors_d3d12::unsupported!("CreateGraphicsPipelineState with tessellation and a geometry shader");
-        return hr::E_NOTIMPL;
-    }
-    if d.StreamOutput[1] & 0xffff_ffff != 0 {
-        doors_d3d12::unsupported!("CreateGraphicsPipelineState with stream output");
-        return hr::E_NOTIMPL;
+    let stream_output = stream_output(&d);
+    if stream_output.is_some() && hs_bytes.is_some() {
+        doors_d3d12::unsupported!("CreateGraphicsPipelineState with stream output of a domain shader");
+        return Err(hr::E_NOTIMPL);
     }
     // SAFETY: bytecode pointers from the desc, valid for the call.
-    let (Some(vs_bytes), ps_bytes) = (unsafe { d.VS.bytes() }, unsafe { d.PS.bytes() }) else { return hr::E_INVALIDARG };
+    let (Some(vs_bytes), ps_bytes) = (unsafe { mesh.as_ref().unwrap_or(&d.VS).bytes() }, unsafe { d.PS.bytes() }) else { return Err(hr::E_INVALIDARG) };
     // SAFETY: as above.
     let gs_bytes = unsafe { d.GS.bytes() };
     let input_layout = input_layout(&d);
+    let whole_gs = gs_bytes;
+    let sm5_gs = gs_bytes.is_some_and(doors_d3d12::dxbc::is_dxbc);
+    let with_ids = gs_bytes.filter(|_| !sm5_gs).and_then(|gs| doors_d3d12::dxil_primitive::ordinary(gs, ps_bytes));
+    let (gs_bytes, ps_bytes) = match &with_ids {
+        Some((gs, ps)) => (Some(gs.as_slice()), ps.as_deref().or(ps_bytes)),
+        None => (gs_bytes, ps_bytes),
+    };
     // Tessellation: vertex, hull and domain shaders converted together for emulation.
+    let mut translated = None;
     let tessellation = match (hs_bytes, ds_bytes) {
-        (Some(hs), Some(ds)) => {
-            if [vs_bytes, hs, ds].iter().any(|b| b.get(..4) == Some(b"DXBC") && !dxbc_has_dxil(b)) {
-                doors_d3d12::unsupported!("a shader model 5 (DXBC) tessellation pipeline: only DXIL converts to Metal");
-                return hr::E_INVALIDARG;
+        (Some(hs), Some(ds)) if [vs_bytes, hs, ds].iter().any(|b| doors_d3d12::dxbc::is_dxbc(b)) => {
+            match shader::translate_tessellation([vs_bytes, hs, ds], gs_bytes, &input_layout, Some(&rs.converter)) {
+                Ok(t) => translated = Some(t),
+                Err(e) => {
+                    doors_d3d12::unsupported!("CreateGraphicsPipelineState with tessellation: {e}");
+                    return Err(hr::E_INVALIDARG);
+                }
             }
-            match shader::convert_tessellation(vs_bytes, hs, ds, &input_layout, Some(&rs.inner.core.converter)) {
+            None
+        }
+        (Some(hs), Some(ds)) => {
+            if sm5_gs {
+                doors_d3d12::unsupported!("CreateGraphicsPipelineState with a DXBC geometry shader after DXIL tessellation");
+                return Err(hr::E_NOTIMPL);
+            }
+            match shader::convert_tessellation(vs_bytes, hs, ds, gs_bytes, &input_layout, Some(&rs.converter)) {
                 Ok(t) => Some(t),
-                Err(_) => return hr::E_INVALIDARG,
+                Err(_) => return Err(hr::E_INVALIDARG),
             }
         }
         _ => None,
     };
+    // Tessellation has its geometry shader already.
+    let gs_bytes = gs_bytes.filter(|_| hs_bytes.is_none());
+    if sm5_gs && stream_output.is_some() {
+        doors_d3d12::unsupported!("CreateGraphicsPipelineState with stream output of a shader model 5 (DXBC) geometry shader");
+        return Err(hr::E_NOTIMPL);
+    }
+    // Only triangles that are filled.
+    let r = d.RasterizerState;
+    let mut conservative = r.ConservativeRaster != 0 && d.PrimitiveTopologyType == 3 && r.FillMode != 2;
+    if conservative && (mesh.is_some() || hs_bytes.is_some() || (stream_output.is_some() && gs_bytes.is_some())) {
+        doors_d3d12::unsupported!("conservative rasterization of mesh shaders, tessellation or a geometry shader's stream output: not conservative");
+        conservative = false;
+    }
+    if conservative && sm5_gs {
+        doors_d3d12::unsupported!("conservative rasterization with a shader model 5 (DXBC) geometry shader: not conservative");
+        conservative = false;
+    }
+    // Geometry shaders that record what they emit find the memory for it past the parameters.
+    let recorder = match gs_bytes {
+        Some(_) if stream_output.is_some() || conservative => match rs.converter.recording() {
+            Ok(r) => Some(r),
+            Err(e) => {
+                doors_d3d12::unsupported!("CreateGraphicsPipelineState with a recorded geometry shader: {e}");
+                return Err(hr::E_INVALIDARG);
+            }
+        },
+        _ => None,
+    };
+    let mut recording = None;
     let geometry = match gs_bytes {
         Some(gs) => {
-            if [vs_bytes, gs].iter().any(|b| b.get(..4) == Some(b"DXBC") && !dxbc_has_dxil(b)) {
-                doors_d3d12::unsupported!("a shader model 5 (DXBC) geometry pipeline: only DXIL converts to Metal");
-                return hr::E_INVALIDARG;
-            }
-            match shader::convert_geometry(vs_bytes, gs, &input_layout, Some(&rs.inner.core.converter)) {
+            let recorded = match (&recorder, &stream_output) {
+                (Some(rs), Some(so)) => shader::convert_streaming_geometry(vs_bytes, gs, &input_layout, rs, so).map(Some),
+                (Some(rs), None) => shader::convert_recorded_geometry(vs_bytes, gs, &input_layout, rs),
+                (None, _) => Ok(None),
+            };
+            let converted = match recorded {
+                Ok(Some((g, r))) => {
+                    recording = Some(r);
+                    Ok(g)
+                }
+                Ok(None) => {
+                    conservative = false; // points or lines
+                    shader::convert_geometry(vs_bytes, gs, &input_layout, Some(&rs.converter))
+                }
+                Err(e) => Err(e),
+            };
+            match converted {
                 Ok(g) => Some(g),
-                Err(_) => return hr::E_INVALIDARG,
+                Err(e) => {
+                    doors_d3d12::unsupported!("CreateGraphicsPipelineState with a geometry shader: {e}");
+                    return Err(hr::E_INVALIDARG);
+                }
             }
         }
         None => None,
     };
     let vs = match (&geometry, &tessellation) {
+        _ if translated.is_some() => translated.as_ref().map(|t| t.object.clone()).expect("just checked"),
         (Some(g), _) => g.vertex.clone(),
         (_, Some(t)) => t.vertex.clone(),
-        (None, None) => match convert(vs_bytes, Stage::Vertex, &rs.inner.core) {
+        (None, None) => match convert(vs_bytes, if mesh.is_some() { Stage::Mesh } else { Stage::Vertex }, &rs) {
             Some(vs) => vs,
-            None => return hr::E_INVALIDARG,
+            None => return Err(hr::E_INVALIDARG),
         },
     };
-    let ps = match ps_bytes {
-        Some(b) => match convert_dual(b, Stage::Fragment, &rs.inner.core, dual_source(&d)) {
+    // SAFETY: bytecode from the desc, valid for the call.
+    let object = match amplification.as_ref().and_then(|a| unsafe { a.bytes() }) {
+        Some(b) => match convert(b, Stage::Amplification, &rs) {
+            Some(a) => Some(a),
+            None => return Err(hr::E_INVALIDARG),
+        },
+        None => None,
+    };
+    // The converter can't say how many samples the target has.
+    let samples = if r.ForcedSampleCount > 0 { r.ForcedSampleCount } else { d.SampleDesc.Count.max(1) };
+    let sampled = ps_bytes.filter(|b| !doors_d3d12::dxbc::is_dxbc(b)).and_then(|b| doors_d3d12::dxil_samples::of_target(b, samples));
+    let ps_bytes = sampled.as_deref().or(ps_bytes);
+    // Attributes read at a triangle's vertices: a mesh function gives them to the pixel shader.
+    let cornered = ps_bytes.filter(|b| !doors_d3d12::dxbc::is_dxbc(b)).and_then(doors_d3d12::dxil_corners::corners);
+    let corners = cornered.as_ref().map(|(_, c)| c.as_slice()).unwrap_or_default();
+    if !corners.is_empty() && (mesh.is_some() || hs_bytes.is_some() || stream_output.is_some() || (gs_bytes.is_some() && !conservative)) {
+        doors_d3d12::unsupported!("GetAttributeAtVertex after a geometry, domain or mesh shader, or with stream output");
+        return Err(hr::E_NOTIMPL);
+    }
+    // One logic op for all targets: independent blending has none.
+    let first = &d.RenderTarget[0];
+    let logic = (first.LogicOpEnable != 0).then(|| LogicOp::new(first.LogicOp, &d.RTVFormats[..(d.NumRenderTargets as usize).min(8)]));
+    let outputs = Outputs { dual_source: dual_source(&d), logic };
+    let ps = match cornered.as_ref().map(|(ps, _)| ps.as_slice()).or(ps_bytes) {
+        // Recorded with stream output, the geometry shader draws too, with the same root arguments.
+        Some(b) => match convert_outputs(b, Stage::Fragment, recorder.as_ref().filter(|_| !conservative).unwrap_or(&rs.converter), &outputs) {
             Some(ps) => Some(ps),
-            None => return hr::E_INVALIDARG,
+            None => return Err(hr::E_INVALIDARG),
         },
         None => None,
     };
@@ -220,9 +407,6 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
     let blend = (0..targets)
         .map(|i| {
             let b = d.RenderTarget[if d.IndependentBlendEnable != 0 { i } else { 0 }];
-            if b.LogicOpEnable != 0 {
-                doors_d3d12::unsupported!("blend logic ops");
-            }
             Blend {
                 enable: b.BlendEnable != 0,
                 src: b.SrcBlend,
@@ -237,10 +421,6 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
         .collect();
     let ds = d.DepthStencilState;
     let face = |f: types::StencilOpDesc| StencilFace { fail: f.StencilFailOp, depth_fail: f.StencilDepthFailOp, pass: f.StencilPassOp, func: f.StencilFunc };
-    let r = d.RasterizerState;
-    if r.ConservativeRaster != 0 {
-        doors_d3d12::unsupported!("conservative rasterization");
-    }
     let desc = GraphicsPipelineDesc {
         vs: &vs,
         geometry: geometry.as_ref(),
@@ -258,6 +438,8 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
             stencil_write_mask: ds.StencilWriteMask,
             front: face(ds.FrontFace),
             back: face(ds.BackFace),
+            back_masks: extra.back_masks,
+            depth_bounds: extra.depth_bounds,
         },
         // UAV-only rasterization (no targets) samples at ForcedSampleCount when it's set.
         sample_count: if d.NumRenderTargets == 0 && d.DSVFormat == 0 && r.ForcedSampleCount > 0 {
@@ -266,11 +448,12 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
             d.SampleDesc.Count.max(1)
         },
         topology_type: d.PrimitiveTopologyType,
+        view: view.is_some(),
         rasterizer: Rasterizer {
             fill: r.FillMode,
             cull: r.CullMode,
             front_counter_clockwise: r.FrontCounterClockwise != 0,
-            depth_bias: r.DepthBias,
+            depth_bias: extra.depth_bias.unwrap_or(r.DepthBias as f32),
             depth_bias_clamp: r.DepthBiasClamp,
             slope_scaled_depth_bias: r.SlopeScaledDepthBias,
             depth_clip: r.DepthClipEnable != 0,
@@ -278,14 +461,49 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
         },
     };
     let made = match &tessellation {
+        None if let Some(t) = &translated => dev.inner.core.mesh_tessellation_pipeline(&desc, t),
         Some(t) => dev.inner.core.tessellation_pipeline(&desc, t),
+        None if mesh.is_some() => dev.inner.core.mesh_pipeline(&desc, object.as_ref()),
+        None if (conservative || !corners.is_empty()) && gs_bytes.is_none() => shader::convert_object_vertex(vs_bytes, &desc.input_layout, Some(&rs.converter))
+            .and_then(|vs| dev.inner.core.conservative_pipeline(&desc, &vs, vs_bytes, ps_bytes, corners, conservative)),
         None => dev.inner.core.graphics_pipeline(&desc),
     };
     match made {
         Ok(mut p) => {
+            if let Some(so) = &stream_output {
+                let streamed = match recording.take() {
+                    Some(recording) => dev.inner.core.stream_geometry_out(&mut p, recording, so),
+                    None => shader::convert_object_vertex(vs_bytes, &desc.input_layout, Some(&rs.converter))
+                        .and_then(|vs| dev.inner.core.stream_vertices_out(&mut p, &desc, &vs, vs_bytes, so)),
+                };
+                if let Err(e) = streamed {
+                    doors_d3d12::unsupported!("CreateGraphicsPipelineState with stream output: {e}");
+                    return Err(hr::E_INVALIDARG);
+                }
+            }
+            if let (true, Some(gs), Some(recording)) = (conservative, gs_bytes, recording.take())
+                && let Err(e) = dev.inner.core.rasterize_recorded(&mut p, &desc, recording, gs, ps_bytes, corners)
+            {
+                doors_d3d12::unsupported!("CreateGraphicsPipelineState with conservative rasterization: {e}");
+                return Err(hr::E_INVALIDARG);
+            }
+            // For indirect draws that change vertex or index buffers.
+            if doors_d3d12::indirect::changes_buffers()
+                && d.PrimitiveTopologyType == 3
+                && tessellation.is_none()
+                && translated.is_none()
+                && mesh.is_none()
+                && whole_gs.is_none()
+                && corners.is_empty()
+                && !conservative
+            {
+                p.fetching = Some(Arc::new(dev.inner.core.fetching(&desc, rs.shared(), vs_bytes, ps_bytes)));
+            }
+            p.writes = ps_bytes.is_some_and(shader::writes_memory);
+            p.ordered = ps_bytes.is_some_and(|b| shader::features(b) & shader::feature::ORDERED_VIEWS != 0);
             if doors_d3d12::breadcrumbs::enabled() || doors_d3d12::log::level() >= doors_d3d12::log::Level::Warn {
-                let mut label = format!("vs {}", shader_id(vs_bytes));
-                for (name, b) in [("gs", gs_bytes), ("ps", ps_bytes)] {
+                let mut label = format!("{} {}", if mesh.is_some() { "ms" } else { "vs" }, shader_id(vs_bytes));
+                for (name, b) in [("hs", hs_bytes), ("ds", ds_bytes), ("gs", whole_gs), ("ps", ps_bytes)] {
                     if let Some(b) = b {
                         label += &format!(" {name} {}", shader_id(b));
                     }
@@ -293,13 +511,47 @@ fn graphics_from(dev: &Object<Device>, d: &GraphicsPipelineStateDesc, riid: u64,
                 label += &format!(" (dsv {} rtv {:?} depth {} write {})", d.DSVFormat, &d.RTVFormats[..targets], d.DepthStencilState.DepthEnable, d.DepthStencilState.DepthWriteMask);
                 p.label = Some(label.into());
             }
-            hand(dev, PipelineState::Graphics(p), riid, out)
+            Ok(p)
         }
         Err(e) => {
             doors_d3d12::unsupported!("CreateGraphicsPipelineState: {e}");
-            hr::E_INVALIDARG
+            Err(hr::E_INVALIDARG)
         }
     }
+}
+
+/// The pipeline's `D3D12_STREAM_OUTPUT_DESC`, if it streams anything out.
+fn stream_output(d: &GraphicsPipelineStateDesc) -> Option<StreamOutput> {
+    /// `D3D12_SO_DECLARATION_ENTRY`.
+    #[repr(C)]
+    struct Entry {
+        stream: u32,
+        semantic: *const std::ffi::c_char,
+        index: u32,
+        start: u8,
+        count: u8,
+        slot: u8,
+    }
+    let [entries, n, strides, rest] = d.StreamOutput;
+    let (entries, n, strides, strides_n, stream) = (entries as *const Entry, n as u32 as usize, strides as *const u32, rest as u32 as usize, (rest >> 32) as u32);
+    if n == 0 || entries.is_null() {
+        return None;
+    }
+    // SAFETY: the desc's arrays, valid for the call, with NUL-terminated names or null ones.
+    let declarations = unsafe { std::slice::from_raw_parts(entries, n) }
+        .iter()
+        .map(|e| Declaration {
+            stream: e.stream,
+            semantic: (!e.semantic.is_null()).then(|| unsafe { CStr::from_ptr(e.semantic) }.to_string_lossy().into_owned()),
+            index: e.index,
+            start: e.start.into(),
+            count: e.count.into(),
+            slot: e.slot.into(),
+        })
+        .collect();
+    // SAFETY: as above.
+    let strides = if strides.is_null() { Vec::new() } else { unsafe { std::slice::from_raw_parts(strides, strides_n) }.to_vec() };
+    Some(StreamOutput { declarations, strides, rasterized: (stream != u32::MAX).then_some(stream) })
 }
 
 /// `CreateComputePipelineState(desc, riid, out)`.
@@ -311,13 +563,10 @@ pub fn create_compute(dev: &Object<Device>, c: &Call) -> u64 {
 
 fn compute_from(dev: &Object<Device>, d: &ComputePipelineStateDesc, riid: u64, out: u64) -> u64 {
     let d = *d;
-    let Some(rs) = root_signature(d.pRootSignature) else {
-        doors_d3d12::unsupported!("CreateComputePipelineState without a root signature");
-        return hr::E_INVALIDARG;
-    };
+    let Some(rs) = root_for(dev, d.pRootSignature, &[d.CS]) else { return hr::E_INVALIDARG };
     // SAFETY: the desc's bytecode.
     let Some(bytes) = (unsafe { d.CS.bytes() }) else { return hr::E_INVALIDARG };
-    let Some(cs) = convert(bytes, Stage::Compute, &rs.inner.core) else { return hr::E_INVALIDARG };
+    let Some(cs) = convert(bytes, Stage::Compute, &rs) else { return hr::E_INVALIDARG };
     match dev.inner.core.converted_compute_pipeline(&cs) {
         Ok(mut p) => {
             if doors_d3d12::breadcrumbs::enabled() || doors_d3d12::log::level() >= doors_d3d12::log::Level::Warn {
@@ -342,6 +591,7 @@ pub fn create_from_stream(dev: &Object<Device>, c: &Call) -> u64 {
     // SAFETY: a `const D3D12_PIPELINE_STATE_STREAM_DESC *`.
     let Some([size, base]) = (unsafe { types::read::<[u64; 2]>(c.args[1]) }) else { return hr::E_INVALIDARG };
     let mut g = default_graphics();
+    let mut extra = Extra::default();
     let mut cs: Option<types::ShaderBytecode> = None;
     let mut at = 0u64;
     let read_u32 = |p: u64| -> u32 {
@@ -409,16 +659,19 @@ pub fn create_from_stream(dev: &Object<Device>, c: &Call) -> u64 {
                 r.FillMode = f(0);
                 r.CullMode = f(1);
                 r.FrontCounterClockwise = f(2);
-                r.DepthBias = f32::from_bits(f(3)) as i32;
+                extra.depth_bias = Some(f32::from_bits(f(3)));
                 r.DepthBiasClamp = f32::from_bits(f(4));
                 r.SlopeScaledDepthBias = f32::from_bits(f(5));
                 r.DepthClipEnable = f(6);
                 r.ForcedSampleCount = if ty == 0x1b { f(9) } else { f(8) };
                 r.ConservativeRaster = if ty == 0x1b { f(10) } else { f(9) };
             }
-            0xb | 0x15 => take(as_bytes(&mut g.DepthStencilState)),
+            0xb | 0x15 => {
+                take(as_bytes(&mut g.DepthStencilState));
+                extra.depth_bounds = ty == 0x15 && read_u32(p + 52) != 0;
+            }
             0x1a => {
-                // DEPTH_STENCIL2: per-face masks (front face's used), 20-byte faces.
+                // DEPTH_STENCIL2: each face has its own masks (20-byte faces).
                 let f = |o: u64| read_u32(p + o);
                 let ds = &mut g.DepthStencilState;
                 ds.DepthEnable = f(0);
@@ -430,6 +683,8 @@ pub fn create_from_stream(dev: &Object<Device>, c: &Call) -> u64 {
                 ds.BackFace = face(36);
                 ds.StencilReadMask = bytes[32];
                 ds.StencilWriteMask = bytes[33];
+                extra.back_masks = Some((bytes[52], bytes[53]));
+                extra.depth_bounds = f(56) != 0;
             }
             0xc => {
                 g.pInputElementDescs = u64::from_le_bytes(bytes[..8].try_into().unwrap());
@@ -446,10 +701,28 @@ pub fn create_from_stream(dev: &Object<Device>, c: &Call) -> u64 {
             0x12 => g.NodeMask = read_u32(p),
             0x14 => g.Flags = read_u32(p),
             0x18 | 0x19 => {
-                doors_d3d12::unsupported!("mesh or amplification shaders");
-                return hr::E_NOTIMPL;
+                // AS, then MS. An absent shader may be there with no bytes.
+                let mut b = types::ShaderBytecode { pShaderBytecode: 0, BytecodeLength: 0 };
+                take(as_bytes(&mut b));
+                let b = (b.BytecodeLength != 0).then_some(b);
+                if ty == 0x18 {
+                    extra.amplification = b;
+                } else {
+                    extra.mesh = b;
+                }
             }
-            _ => {} // cached PSOs and view instancing: nothing to do
+            0x16 => {
+                // D3D12_VIEW_INSTANCING_DESC: how many, where, and flags. No more than four.
+                let (n, at) = (read_u32(p), u64::from_le_bytes(bytes[8..16].try_into().unwrap()) as *const [u32; 2]);
+                if n > 4 || (n > 0 && at.is_null()) {
+                    doors_d3d12::invalid!("view instancing with {n} views");
+                    return hr::E_INVALIDARG;
+                }
+                // SAFETY: as many D3D12_VIEW_INSTANCE_LOCATIONs as it says.
+                extra.views.views = (0..n as usize).map(|i| unsafe { at.add(i).read_unaligned() }).collect();
+                extra.views.masked = n > 0 && read_u32(p + 16) & 1 != 0;
+            }
+            _ => {} // cached PSOs: nothing to do
         }
         at = end.next_multiple_of(8);
     }
@@ -458,7 +731,7 @@ pub fn create_from_stream(dev: &Object<Device>, c: &Call) -> u64 {
             let d = ComputePipelineStateDesc { pRootSignature: g.pRootSignature, CS: cs, NodeMask: 0, CachedPSO: [0; 2], Flags: 0 };
             compute_from(dev, &d, c.args[2], c.args[3])
         }
-        None => graphics_from(dev, &g, c.args[2], c.args[3]),
+        None => graphics_from(dev, &g, &extra, c.args[2], c.args[3]),
     }
 }
 

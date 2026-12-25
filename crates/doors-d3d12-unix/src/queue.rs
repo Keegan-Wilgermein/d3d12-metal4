@@ -1,5 +1,7 @@
 //! `ID3D12CommandQueue`: a Metal 4 queue of its own.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use doors_d3d12::metal4;
 
 use crate::Call;
@@ -11,9 +13,12 @@ use crate::types::{self, CommandQueueDesc};
 pub struct Queue {
     pub core: metal4::Queue,
     desc: CommandQueueDesc,
+    /// `SetProcessPriority` and `SetGlobalPriority`: normal is 0 for both.
+    priorities: [AtomicU32; 2],
 }
 
-static IIDS: [Guid; 4] = [g::IID_ID3D12OBJECT, g::IID_ID3D12DEVICECHILD, g::IID_ID3D12PAGEABLE, g::IID_ID3D12COMMANDQUEUE];
+static IIDS: [Guid; 5] =
+    [g::IID_ID3D12OBJECT, g::IID_ID3D12DEVICECHILD, g::IID_ID3D12PAGEABLE, g::IID_ID3D12COMMANDQUEUE, g::IID_ID3D12COMMANDQUEUE1];
 
 /// `CreateCommandQueue(desc, riid, out)`.
 pub fn create(dev: &Object<Device>, desc: u64, riid: u64, out: u64) -> u64 {
@@ -23,7 +28,7 @@ pub fn create(dev: &Object<Device>, desc: u64, riid: u64, out: u64) -> u64 {
         Ok(q) => q,
         Err(_) => return hr::E_OUTOFMEMORY,
     };
-    let obj = com::create(g::VTBL_ID3D12COMMANDQUEUE, Kind::Queue, &IIDS, Some(&dev.header), Queue { core, desc });
+    let obj = com::create(g::VTBL_ID3D12COMMANDQUEUE1, Kind::Queue, &IIDS, Some(&dev.header), Queue { core, desc, priorities: Default::default() });
     // SAFETY: just created.
     let header = unsafe { &(*obj).header };
     let result = com::query(header, riid, out);
@@ -43,6 +48,12 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             | g::ID3D12COMMANDQUEUE_SETMARKER
             | g::ID3D12COMMANDQUEUE_BEGINEVENT
             | g::ID3D12COMMANDQUEUE_ENDEVENT
+            | g::ID3D12COMMANDQUEUE_UPDATETILEMAPPINGS
+            | g::ID3D12COMMANDQUEUE_COPYTILEMAPPINGS
+            | g::ID3D12COMMANDQUEUE1_SETPROCESSPRIORITY
+            | g::ID3D12COMMANDQUEUE1_GETPROCESSPRIORITY
+            | g::ID3D12COMMANDQUEUE1_SETGLOBALPRIORITY
+            | g::ID3D12COMMANDQUEUE1_GETGLOBALPRIORITY
     ) {
         return None;
     }
@@ -99,6 +110,24 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
             // SAFETY: a `UINT64 *`.
             unsafe { types::write(c.args[1], dev.inner.core.gpu_timestamp()) };
             hr::S_OK
+        }
+        g::ID3D12COMMANDQUEUE_UPDATETILEMAPPINGS => {
+            crate::tiles::update_mappings(q, c);
+            0
+        }
+        g::ID3D12COMMANDQUEUE_COPYTILEMAPPINGS => {
+            crate::tiles::copy_mappings(q, c);
+            0
+        }
+        // Metal's queues have no priorities among a process's own; both are remembered.
+        g::ID3D12COMMANDQUEUE1_SETPROCESSPRIORITY | g::ID3D12COMMANDQUEUE1_SETGLOBALPRIORITY => {
+            q.inner.priorities[usize::from(index == g::ID3D12COMMANDQUEUE1_SETGLOBALPRIORITY)].store(c.args[1] as u32, Ordering::Relaxed);
+            hr::S_OK
+        }
+        g::ID3D12COMMANDQUEUE1_GETPROCESSPRIORITY | g::ID3D12COMMANDQUEUE1_GETGLOBALPRIORITY => {
+            let p = q.inner.priorities[usize::from(index == g::ID3D12COMMANDQUEUE1_GETGLOBALPRIORITY)].load(Ordering::Relaxed);
+            // SAFETY: an enum out-pointer.
+            if unsafe { types::write(c.args[1], p) } { hr::S_OK } else { hr::E_INVALIDARG }
         }
         // PIX markers: nothing to do.
         g::ID3D12COMMANDQUEUE_SETMARKER | g::ID3D12COMMANDQUEUE_BEGINEVENT | g::ID3D12COMMANDQUEUE_ENDEVENT => 0,
