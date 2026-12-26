@@ -28,7 +28,7 @@ spoils the scenes after it, and those show up as failed.
 
 ## Scenes
 
-Status on an M3, 2026-12-25, the whole gallery: 70 ok, 0 failed, 0 errors, 3 unsupported.
+Status on an M3, 2026-12-26, the whole gallery: 71 ok, 0 failed, 0 errors, 3 unsupported.
 
 ### Basics
 
@@ -74,6 +74,7 @@ Status on an M3, 2026-12-25, the whole gallery: 70 ok, 0 failed, 0 errors, 3 uns
 | UAV counters | Append and consume, `IncrementCounter`, views without a counter | ok |
 | tiled resources | Mapping, remapping and copying tiles; reads of unmapped ones | ok |
 | UAV barriers in a pass | Draws in one pass whose pixel shaders read what the last draw's wrote elsewhere | ok (every pixel was wrong: the pass now ends at such a barrier) |
+| freed memory | Heaps whose placed buffers and textures were read through views, released with the descriptors left as they are: `CurrentUsage` goes back down, in a hidden window too. `DOORS_D3D12_SPARE_PIPELINES=0` runs the whole gallery with every pipeline made again when it's bound | ok |
 | targets shaders write to | Targets that allow unordered access, compressed until first written that way, through every kind of barrier and copy (`DOORS_D3D12_COMPRESS_WRITABLE=1` forces it on all) | ok |
 | enhanced barriers | `Barrier()` with global, buffer and texture barriers | ok |
 | mapped status | `CheckAccessFullyMapped` | ok |

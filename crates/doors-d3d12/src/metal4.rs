@@ -113,6 +113,12 @@ impl Zeroing {
         // empty and run ahead of a fill that isn't committed yet, which would then wipe what it
         // wrote (committing residency alone can take 80 ms).
         let mut in_flight = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        // Finished fills are let go of now, not at the next one: they keep what they filled
+        // allocated, which the game may have released.
+        if !in_flight.is_empty() {
+            let done = self.event.signaledValue();
+            in_flight.retain(|(value, _, _)| *value > done);
+        }
         let buffers = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
         if !buffers.is_empty() {
             self.fill(buffers, &mut in_flight);
@@ -126,8 +132,6 @@ impl Zeroing {
     }
 
     fn fill(&self, buffers: Vec<Retained<ProtocolObject<dyn MTLBuffer>>>, in_flight: &mut Vec<Fill>) {
-        let done = self.event.signaledValue();
-        in_flight.retain(|(value, _, _)| *value > done);
         let (Some(allocator), Some(buffer)) = (self.device.newCommandAllocator(), self.device.newCommandBuffer()) else {
             unsupported!("zero-filling new resources: no command buffer");
             return;
@@ -210,6 +214,19 @@ impl Device {
     /// Bytes the GPU may use before performance suffers (Metal's recommended working set).
     pub fn memory_budget(&self) -> u64 {
         self.device.recommendedMaxWorkingSetSize()
+    }
+
+    /// Bytes to tell games the adapter has. They fill what they're told with textures, and the GPU
+    /// keeps all of it from being paged out, so it can't be all Metal would allow: the game's own
+    /// memory, macOS and other apps have to fit beside it. `DOORS_D3D12_VIDEO_MEMORY` (MB) says
+    /// otherwise.
+    pub fn video_memory(&self) -> u64 {
+        if let Some(mb) = std::env::var("DOORS_D3D12_VIDEO_MEMORY").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|&mb| mb > 0) {
+            return mb << 20;
+        }
+        // SAFETY: plain queries.
+        let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+        share_for_video(pages.max(0) as u64 * size.max(0) as u64, self.memory_budget())
     }
 
     /// Bytes this device has allocated now.
@@ -590,6 +607,12 @@ impl Queue {
         objc2_metal::MTLDrawable::present(drawable);
         self.queue.signalEvent_value(ProtocolObject::from_ref(done), value);
         self.progress.submitted(&self.queue);
+        self.frame_ended();
+    }
+
+    /// A frame was presented, or would have been if its window weren't hidden: memory freed a
+    /// few frames ago is given back ([`Residency::retire`]).
+    pub fn frame_ended(&self) {
         self.residency.presents.fetch_add(1, Ordering::AcqRel);
     }
 
@@ -699,6 +722,13 @@ struct Ahead {
 
 // SAFETY: Metal allocations may be used and released from any thread.
 unsafe impl Send for Ahead {}
+
+/// How much of `ram` games may think of as video memory: three eighths, or on larger Macs all but
+/// 10 GB. Never more than Metal recommends.
+fn share_for_video(ram: u64, recommended: u64) -> u64 {
+    let share = (ram / 8 * 3).max(ram.saturating_sub(10 << 30));
+    if recommended == 0 { share } else { share.min(recommended) }
+}
 
 /// The smallest allocation worth it, in bytes.
 const AHEAD_FROM: usize = 1 << 20;
@@ -1644,6 +1674,14 @@ mod tests {
                 None
             }
             Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn video_memory_leaves_room_for_the_game() {
+        let gb = |n: u64| n << 30;
+        for (ram, recommended, want) in [(8, 5, 3), (16, 11, 6), (24, 17, 14), (32, 25, 22), (128, 107, 107), (16, 0, 6)] {
+            assert_eq!(super::share_for_video(gb(ram), gb(recommended)), gb(want), "{ram} GB");
         }
     }
 

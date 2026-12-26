@@ -36,7 +36,7 @@ const MAGIC: &[u8; 8] = b"DRSC0003";
 pub const DISK_LIMIT: u64 = 1 << 30;
 pub const DISK_TRIM_TO: u64 = 768 << 20;
 
-/// Deletes the oldest entries in `dir` until it holds at most `trim_to` bytes, if it holds more
+/// Deletes the entries used longest ago in `dir` until it holds at most `trim_to` bytes, if it holds more
 /// than `limit`. Returns the bytes left.
 pub fn prune(dir: &std::path::Path, limit: u64, trim_to: u64) -> u64 {
     let Ok(read) = std::fs::read_dir(dir) else { return 0 };
@@ -52,9 +52,13 @@ pub fn prune(dir: &std::path::Path, limit: u64, trim_to: u64) -> u64 {
         return total;
     }
     files.sort();
-    for (_, len, path) in files {
+    for (modified, len, path) in files {
         if total <= trim_to {
             break;
+        }
+        // Used since the folder was listed: a pipeline may need it again.
+        if std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|now| now != modified) {
+            continue;
         }
         if std::fs::remove_file(&path).is_ok() {
             total -= len;
@@ -154,11 +158,18 @@ pub(crate) fn get(key: &Key) -> Option<Converted> {
         return Some(c.clone());
     }
     let path = dir()?.join(hex(key));
-    let bytes = std::fs::read(path).ok()?;
-    let converted = decode(&bytes)?;
+    let bytes = std::fs::read(&path).ok()?;
+    let converted = Converted { cached: Some(*key), ..decode(&bytes)? };
+    // Pruning takes the ones used longest ago.
+    let _ = std::fs::File::open(&path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
     STATS.lock().unwrap_or_else(|e| e.into_inner()).1 += 1;
     remember(*key, &converted);
     Some(converted)
+}
+
+/// Whether [`get`] can find it on disk.
+pub(crate) fn stored(key: &Key) -> bool {
+    dir().is_some_and(|d| d.join(hex(key)).is_file())
 }
 
 fn remember(key: Key, converted: &Converted) {
@@ -277,7 +288,7 @@ fn decode(bytes: &[u8]) -> Option<Converted> {
     if !r.0.is_empty() {
         return None;
     }
-    Some(Converted { metallib, entry, stage, threadgroup: has_tg.then_some(tg), vertex_inputs, needs_draw_params })
+    Some(Converted { metallib, entry, stage, threadgroup: has_tg.then_some(tg), vertex_inputs, needs_draw_params, cached: None })
 }
 
 #[cfg(test)]
@@ -292,6 +303,7 @@ mod tests {
             threadgroup: None,
             vertex_inputs: vec![("position0".into(), 11), ("color0".into(), 12)],
             needs_draw_params: true,
+            cached: None,
         }
     }
 
@@ -320,7 +332,12 @@ mod tests {
         put(&k, &sample());
         assert!(dir.join(hex(&k)).exists(), "written to disk");
         clear_memory();
+        let modified = || std::fs::metadata(dir.join(hex(&k))).unwrap().modified().unwrap();
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
+        std::fs::File::open(dir.join(hex(&k))).unwrap().set_modified(long_ago).unwrap();
         let back = get(&k).expect("read back from disk");
+        assert!(modified() > long_ago, "marked as used, so it's pruned later");
+        assert_eq!(back.cached, Some(k));
         assert_eq!(back.metallib, sample().metallib);
         std::fs::write(dir.join(hex(&k)), b"garbage").unwrap();
         clear_memory();

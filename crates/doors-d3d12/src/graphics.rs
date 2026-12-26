@@ -192,7 +192,7 @@ pub struct GraphicsPipelineDesc<'a> {
 /// `ID3D12PipelineState` for graphics. Cloning shares the Metal objects.
 #[derive(Clone)]
 pub struct GraphicsPipeline {
-    state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    state: crate::spare::State,
     depth_stencil: Option<Retained<ProtocolObject<dyn MTLDepthStencilState>>>,
     cull: MTLCullMode,
     winding: MTLWinding,
@@ -494,42 +494,62 @@ impl Device {
         if let Some(gs) = desc.geometry {
             return self.geometry_pipeline(desc, gs);
         }
-        let vs = function(self.mtl(), desc.vs)?;
-        let pd = MTLRenderPipelineDescriptor::new();
-        pd.setVertexFunction(Some(&vs));
-        if let Some(ps) = desc.ps {
-            let ps = function(self.mtl(), ps)?;
-            pd.setFragmentFunction(Some(&ps));
-        }
-        pd.setVertexDescriptor(Some(&*vertex_descriptor(&vs, &desc.input_layout)?));
-        color_attachments(&pd.colorAttachments(), desc)?;
-        if let Some(format) = depth_format(desc)? {
-            pd.setDepthAttachmentPixelFormat(format);
-            if has_stencil_format(format) {
-                pd.setStencilAttachmentPixelFormat(format);
-            }
-        }
-        pd.setRasterSampleCount(desc.sample_count.max(1) as usize);
-        if desc.view {
-            // SAFETY: every Metal 4 GPU has two.
-            unsafe { pd.setMaxVertexAmplificationCount(2) };
-        }
-        if desc.rasterizer.alpha_to_coverage {
-            pd.setAlphaToCoverageEnabled(true);
-        }
-        let class = match desc.topology_type {
-            1 => MTLPrimitiveTopologyClass::Point,
-            2 => MTLPrimitiveTopologyClass::Line,
-            _ => MTLPrimitiveTopologyClass::Triangle,
+        let state = plain_state(self.mtl(), desc, true)?;
+        let state = match self.make_again(desc) {
+            Some(make) => crate::spare::State::spare(state, make),
+            None => state.into(),
         };
-        // SAFETY: a valid enum value.
-        unsafe { pd.setInputPrimitiveTopology(class) };
-
-        let state = self.mtl().newRenderPipelineStateWithDescriptor_error(&pd).map_err(|e| Error::Metal {
-            what: "graphics pipeline",
-            message: e.localizedDescription().to_string(),
-        })?;
         self.finish_pipeline(desc, state, None)
+    }
+
+    /// How to make a pipeline's Metal state again from the shader cache, if its shaders are there.
+    fn make_again(&self, desc: &GraphicsPipelineDesc) -> Option<impl Fn() -> crate::spare::Metal + Send + Sync + 'static> {
+        use crate::shader_cache;
+        let stored = |s: &Converted| s.cached.filter(shader_cache::stored);
+        if crate::log::skipped("sparepipelines") {
+            return None;
+        }
+        let vs = stored(desc.vs)?;
+        let ps = match desc.ps {
+            Some(ps) => Some(stored(ps)?),
+            None => None,
+        };
+        let device = Shared(self.device_retained());
+        let (input_layout, render_targets, blend) = (desc.input_layout.clone(), desc.render_targets.clone(), desc.blend.clone());
+        let (depth_format, sample_count, depth_stencil) = (desc.depth_format, desc.sample_count, desc.depth_stencil);
+        let (topology_type, view, rasterizer) = (desc.topology_type, desc.view, desc.rasterizer);
+        Some(move || {
+            let device = &device;
+            let made = |vs: &Converted, ps: Option<&Converted>, input_layout: Vec<InputElement>, rasterize| {
+                let desc = GraphicsPipelineDesc {
+                    vs,
+                    geometry: None,
+                    ps,
+                    input_layout,
+                    render_targets: render_targets.clone(),
+                    blend: blend.clone(),
+                    depth_format,
+                    sample_count,
+                    depth_stencil,
+                    topology_type,
+                    view,
+                    rasterizer,
+                };
+                plain_state(&device.0, &desc, rasterize)
+            };
+            let again = || {
+                let missing = || Error::Create("pipeline again: its shader left the cache");
+                let vs = shader_cache::get(&vs).ok_or_else(missing)?;
+                let ps = ps.map(|k| shader_cache::get(&k).ok_or_else(missing)).transpose()?;
+                made(&vs, ps.as_ref(), input_layout.clone(), true)
+            };
+            again().unwrap_or_else(|e| {
+                // Someone deleted the cache while the game ran. Draws with it draw nothing.
+                unsupported!("{e}");
+                let nothing = Converted::source("vertex void doors_nowhere() {}", "doors_nowhere", shader::Stage::Vertex);
+                made(&nothing, None, Vec::new(), false).expect("a pipeline that draws nothing")
+            })
+        })
     }
 
     /// A geometry shader pipeline, emulated as Metal Shader Converter does it: the vertex shader
@@ -852,7 +872,7 @@ impl Device {
     fn finish_pipeline(
         &self,
         desc: &GraphicsPipelineDesc,
-        state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+        state: impl Into<crate::spare::State>,
         geometry: Option<GeometryDraw>,
     ) -> Result<GraphicsPipeline> {
         finish(self.mtl(), self.supports_depth_bounds(), desc, state, geometry)
@@ -887,6 +907,46 @@ impl Device {
             vertices_by_mesh((&device.0, depth_bounds), &desc, &vertex, &vs, (ps.as_deref(), &[]), false)
         })
     }
+}
+
+/// The Metal state of a pipeline of a vertex and maybe a pixel shader.
+fn plain_state(device: &ProtocolObject<dyn MTLDevice>, desc: &GraphicsPipelineDesc, rasterize: bool) -> Result<crate::spare::Metal> {
+    let vs = function(device, desc.vs)?;
+    let pd = MTLRenderPipelineDescriptor::new();
+    pd.setVertexFunction(Some(&vs));
+    pd.setRasterizationEnabled(rasterize);
+    if let Some(ps) = desc.ps {
+        let ps = function(device, ps)?;
+        pd.setFragmentFunction(Some(&ps));
+    }
+    pd.setVertexDescriptor(Some(&*vertex_descriptor(&vs, &desc.input_layout)?));
+    color_attachments(&pd.colorAttachments(), desc)?;
+    if let Some(format) = depth_format(desc)? {
+        pd.setDepthAttachmentPixelFormat(format);
+        if has_stencil_format(format) {
+            pd.setStencilAttachmentPixelFormat(format);
+        }
+    }
+    pd.setRasterSampleCount(desc.sample_count.max(1) as usize);
+    if desc.view {
+        // SAFETY: every Metal 4 GPU has two.
+        unsafe { pd.setMaxVertexAmplificationCount(2) };
+    }
+    if desc.rasterizer.alpha_to_coverage {
+        pd.setAlphaToCoverageEnabled(true);
+    }
+    let class = match desc.topology_type {
+        1 => MTLPrimitiveTopologyClass::Point,
+        2 => MTLPrimitiveTopologyClass::Line,
+        _ => MTLPrimitiveTopologyClass::Triangle,
+    };
+    // SAFETY: a valid enum value.
+    unsafe { pd.setInputPrimitiveTopology(class) };
+
+    device.newRenderPipelineStateWithDescriptor_error(&pd).map_err(|e| Error::Metal {
+        what: "graphics pipeline",
+        message: e.localizedDescription().to_string(),
+    })
 }
 
 /// A Metal device to share between threads, as Metal says it may be.
@@ -961,7 +1021,7 @@ fn finish(
     device: &ProtocolObject<dyn MTLDevice>,
     depth_bounds: bool,
     desc: &GraphicsPipelineDesc,
-    state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    state: impl Into<crate::spare::State>,
     geometry: Option<GeometryDraw>,
 ) -> Result<GraphicsPipeline> {
     let depth_stencil = match desc.depth_format {
@@ -970,7 +1030,7 @@ fn finish(
     };
     let r = &desc.rasterizer;
     Ok(GraphicsPipeline {
-        state,
+        state: state.into(),
         depth_stencil,
         cull: state::cull(r.cull).unwrap_or_else(|| {
             invalid!("cull mode {}: culling nothing", r.cull);
@@ -1769,7 +1829,7 @@ impl CommandList {
     }
 
     fn apply_pipeline(enc: &ProtocolObject<dyn MTL4RenderCommandEncoder>, pipeline: &GraphicsPipeline, bounds: Option<(f32, f32)>) {
-        enc.setRenderPipelineState(&pipeline.state);
+        enc.setRenderPipelineState(pipeline.state.get());
         enc.setCullMode(pipeline.cull);
         enc.setFrontFacingWinding(pipeline.winding);
         enc.setTriangleFillMode(pipeline.fill);
@@ -3063,6 +3123,53 @@ mod tests {
         let green = px.iter().filter(|p| p[1] == 255).count();
         let half = (SIZE * SIZE / 2) as usize;
         assert!(green.abs_diff(half) <= SIZE as usize, "about half the pixels are green: {green}");
+    }
+
+    /// A pipeline that was let go of is made again when it's bound, and draws the same; without
+    /// its shaders in the cache it draws nothing.
+    #[test]
+    fn spare_pipelines_come_back_when_bound() {
+        let Some((dev, rs)) = device() else { return };
+        let _turn = crate::shader_cache::TEST_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        #[rustfmt::skip]
+        let vb = upload(&dev, &[
+            -1.0f32, -1.0, 0.0, 1.0, 0.0, 1.0,
+             1.0, -1.0, 0.0, 1.0, 0.0, 1.0,
+            -1.0,  1.0, 0.0, 1.0, 0.0, 1.0,
+        ]);
+        let draw = |lose: bool, cache: bool| {
+            let p = pipeline_for_tri(&dev, &rs);
+            assert!(p.state.is_held(), "kept while it's new");
+            if lose {
+                p.state.let_go();
+                assert!(!p.state.is_held(), "let go of");
+            }
+            if !cache {
+                crate::shader_cache::set_dir(Some(None));
+                crate::shader_cache::clear_memory();
+            }
+            let rt = target(&dev, 28, flags::ALLOW_RENDER_TARGET);
+            let mut list = dev.command_list().unwrap();
+            list.set_render_targets(&[&rt], None);
+            list.clear_render_target(&rt, [0.0, 0.0, 1.0, 1.0]);
+            list.set_graphics_pipeline(&p);
+            list.set_graphics_root_signature(&rs);
+            list.set_primitive_topology(4);
+            list.set_vertex_buffer(0, vb.gpu_address(), 24);
+            full_viewport(&mut list);
+            list.draw(3, 1, 0, 0);
+            run(&dev, &mut list);
+            crate::shader_cache::set_dir(None);
+            assert!(p.state.is_held(), "kept once it's bound");
+            p.state.let_go();
+            assert!(p.state.is_held(), "for good");
+            let px = pixels(&rt);
+            (at(&px, 4, SIZE - 4), at(&px, SIZE - 4, 4))
+        };
+        const BLUE: [u8; 4] = [0, 0, 255, 255];
+        assert_eq!(draw(false, true), (GREEN, BLUE));
+        assert_eq!(draw(true, true), (GREEN, BLUE), "the same once made again");
+        assert_eq!(draw(true, false), (BLUE, BLUE), "its shaders are gone: draws nothing");
     }
 
     /// A clear between draws lands between them: once with no later draw (its own pass at

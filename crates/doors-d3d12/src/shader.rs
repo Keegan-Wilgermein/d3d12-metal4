@@ -850,13 +850,15 @@ pub struct Converted {
     pub vertex_inputs: Vec<(String, u32)>,
     /// Vertex shaders that read SV_VertexID / SV_InstanceID need draw parameters bound.
     pub needs_draw_params: bool,
+    /// Its key in the shader cache, if it's been there.
+    pub(crate) cached: Option<crate::shader_cache::Key>,
 }
 
 impl Converted {
     /// A shader that's Metal source.
-    fn source(source: &str, entry: &str, stage: Stage) -> Self {
+    pub(crate) fn source(source: &str, entry: &str, stage: Stage) -> Self {
         let metallib = [SOURCE_MAGIC, source.as_bytes()].concat();
-        Self { metallib, entry: entry.to_owned(), stage, threadgroup: None, vertex_inputs: Vec::new(), needs_draw_params: false }
+        Self { metallib, entry: entry.to_owned(), stage, threadgroup: None, vertex_inputs: Vec::new(), needs_draw_params: false, cached: None }
     }
 }
 
@@ -906,7 +908,8 @@ pub fn convert_with_options(
         trace!("shader cache hit: {entry} ({stage:?})");
         return Ok(hit);
     }
-    let converted = convert_options(dxil, entry, stage, root_signature, outputs)?;
+    let mut converted = convert_options(dxil, entry, stage, root_signature, outputs)?;
+    converted.cached = Some(key);
     crate::shader_cache::put(&key, &converted);
     Ok(converted)
 }
@@ -977,7 +980,7 @@ fn convert_options(
                 _ => {}
             }
         }
-        Ok(Converted { metallib, entry: entry.to_owned(), stage, threadgroup, vertex_inputs, needs_draw_params })
+        Ok(Converted { metallib, entry: entry.to_owned(), stage, threadgroup, vertex_inputs, needs_draw_params, cached: None })
     }
 }
 
@@ -1083,6 +1086,7 @@ unsafe fn emulated_vertex(
             threadgroup: None,
             vertex_inputs: info.inputs,
             needs_draw_params: false,
+            cached: None,
         };
         Ok((vertex, stage_in, info.output_size))
     }
@@ -1203,6 +1207,7 @@ fn emulated_geometry(api: &'static Api, compiler: &Compiler<'_>, gs: &[u8]) -> R
             threadgroup: None,
             vertex_inputs: Vec::new(),
             needs_draw_params: false,
+            cached: None,
         };
         Ok((geometry, max_input_primitives, input_primitive, instances.max(1)))
     }
@@ -1627,7 +1632,7 @@ pub(crate) fn convert_ray(
         (api.set_hit_group_type)(compiler.raw, i32::from(procedural));
         compiler.compile_ray(&name, stage, from, any_hit)?
     };
-    let converted = Converted { metallib, entry: name, stage, threadgroup: None, vertex_inputs: Vec::new(), needs_draw_params: false };
+    let converted = Converted { metallib, entry: name, stage, threadgroup: None, vertex_inputs: Vec::new(), needs_draw_params: false, cached: None };
     crate::shader_cache::put(&key, &converted);
     Ok(converted)
 }
@@ -1786,6 +1791,7 @@ fn translate_dxbc(
         threadgroup: t.threadgroup,
         vertex_inputs: t.vertex_inputs,
         needs_draw_params: false,
+        cached: None,
     })
 }
 

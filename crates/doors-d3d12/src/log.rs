@@ -65,7 +65,8 @@ static SINK: Mutex<Option<Sink>> = Mutex::new(None);
 /// draws, `indirect`: ExecuteIndirect, `nullviews`: null views as empty descriptors instead
 /// of zero stand-ins, `zerofill`: zero-filling new allocations, `uavonly`: draws with no render
 /// or depth target, `passwrites`: ending passes for barriers on what their pixel shaders wrote,
-/// `directcalls`: calls jumping straight to Wine's dispatcher).
+/// `directcalls`: calls jumping straight to Wine's dispatcher, `sparepipelines`: letting go of
+/// pipelines the game hasn't bound).
 pub fn skipped(what: &str) -> bool {
     if !SKIPPING.load(Ordering::Relaxed) {
         return false;

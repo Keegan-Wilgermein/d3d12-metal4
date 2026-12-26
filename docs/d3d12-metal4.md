@@ -345,6 +345,26 @@ What's implemented and what a complete D3D12 still needs: [d3d12-coverage.md](d3
    for format views only if a listed format differs by more than sRGB. Typeless targets still
    do, as nothing says how they'll be viewed; `DOORS_D3D12_COMPRESS_TYPELESS=1` leaves it out,
    and logs any view that breaks.
+   **Running out of memory (2026-12-26).** After an hour of Horizon Zero Dawn on a 16 GB Mac the
+   game held 12 GB (7.7 GB of it graphics), macOS had 117 MB free and 5 GB swapped out, and the
+   GPU sat idle for nearly half of each 168 ms frame while Metal's submission thread waited in the
+   kernel. Causes, and what changed:
+   - Every pipeline a game makes was kept: 26,000 here, about 1.5 GB of Metal objects. One that
+     isn't bound is now let go of once 256 newer ones exist, and made again from the shader cache
+     when it's bound (`spare.rs`; about 2 ms each while loading, 13 ms at most). 845 are left, and a
+     fresh start takes 7.9 GB instead of 8.9. `DOORS_D3D12_SPARE_PIPELINES` is how many unbound
+     ones to keep; `DOORS_D3D12_SKIP=sparepipelines` keeps them all.
+   - DXGI said the adapter had as much memory as Metal recommends (11 GB of 16), dedicated and
+     again shared. It now says three eighths of the Mac's memory, or all but 10 GB on larger ones,
+     and none shared. Horizon's pool follows the figure (2.5 GB gave 1.3 GB less), but 6 GB and 11
+     start out the same. `DOORS_D3D12_VIDEO_MEMORY` (MB) overrides it.
+   - A typed buffer view kept its buffer, and the heap that was placed in, for as long as any
+     descriptor slot named it. Games don't clear the slots of what they release. Views now go
+     with their buffer.
+   - The last batch of zero-filled allocations was held until the next one, and memory freed
+     while the window was hidden waited for presents that never came.
+
+   Whether an hour's play stays clear of swapping now hasn't been measured.
    **Targets that allow unordered access but never use it (2026-12-25).** Horizon Zero Dawn
    gives every render target `ALLOW_UNORDERED_ACCESS`, so none were compressed.
    `crates/doors-d3d12/src/targets.rs` learns which kinds of large target a game never puts in

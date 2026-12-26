@@ -904,3 +904,92 @@ struct TargetWrites : Checks {
     }
 };
 SCENE(TargetWrites);
+
+static const char *FREED_SRC = R"HLSL(
+#define RS "DescriptorTable(SRV(t0, numDescriptors=2)), UAV(u0)"
+Buffer<uint> typed : register(t0);
+Texture2D<float4> image : register(t1);
+RWByteAddressBuffer out_ : register(u0);
+[numthreads(1, 1, 1)]
+void main() { out_.InterlockedAdd(0, typed[1] + (uint)min(image[uint2(0, 0)].x, 0) + 1); }
+)HLSL";
+
+/* Games free buffers and textures without touching the descriptors of them. */
+struct FreedMemory : Checks {
+    FreedMemory() : Checks("freed memory", "resources", "Heaps whose placed buffers and textures were read through views, released with the views' descriptors left as they are: their memory is given back") {}
+    std::string run() override
+    {
+        const UINT64 HEAP = 32ull << 20, HALF = HEAP / 2;
+        const UINT COUNT = 6;
+        ID3D12RootSignature *rs = root_signature(FREED_SRC);
+        ID3D12PipelineState *pso = compute_pso(rs, compile(FREED_SRC, "main", "cs_6_0"));
+        if (!pso) return "pipeline";
+        IDXGIAdapter3 *adapter = as<IDXGIAdapter3>(g.adapter);
+        if (!adapter) return "IDXGIAdapter3";
+        auto used = [&] {
+            DXGI_QUERY_VIDEO_MEMORY_INFO i = {};
+            adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &i);
+            return i.CurrentUsage;
+        };
+        /* Memory is kept for a few presents after it's released, which count though the window is hidden. */
+        HWND window = CreateWindowExW(0, L"STATIC", L"freed memory", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
+        DXGI_SWAP_CHAIN_DESC1 sd = {64, 64, COLOR_FORMAT, FALSE, {1, 0}, DXGI_USAGE_RENDER_TARGET_OUTPUT, 2, DXGI_SCALING_STRETCH, DXGI_SWAP_EFFECT_FLIP_DISCARD};
+        IDXGISwapChain1 *chain = nullptr;
+        if (!window || FAILED(g.factory->CreateSwapChainForHwnd(g.queue, window, &sd, nullptr, nullptr, &chain))) return "swapchain";
+
+        ID3D12Resource *out = buffer(64, D3D12_HEAP_TYPE_DEFAULT, IN_UAV, UAV);
+        View views = alloc_view(2 * COUNT);
+        const UINT64 before = used();
+        ID3D12Heap *heaps[COUNT] = {};
+        ID3D12Resource *made[2 * COUNT] = {};
+        for (UINT i = 0; i < COUNT; i++) {
+            D3D12_HEAP_DESC hd = {HEAP, {D3D12_HEAP_TYPE_DEFAULT}, 0, D3D12_HEAP_FLAG_NONE};
+            if (FAILED(g.dev->CreateHeap(&hd, IID_PPV_ARGS(&heaps[i])))) return "unsupported: heaps of buffers and textures";
+            D3D12_RESOURCE_DESC bd = {D3D12_RESOURCE_DIMENSION_BUFFER, 0, HALF, 1, 1, 1, DXGI_FORMAT_UNKNOWN, {1, 0}, D3D12_TEXTURE_LAYOUT_ROW_MAJOR};
+            auto td = tex_desc(COLOR_FORMAT, 1024, 1024);
+            if (FAILED(g.dev->CreatePlacedResource(heaps[i], 0, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&made[2 * i]))) ||
+                FAILED(g.dev->CreatePlacedResource(heaps[i], HALF, &td, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&made[2 * i + 1]))))
+                return "CreatePlacedResource";
+            D3D12_SHADER_RESOURCE_VIEW_DESC s = {DXGI_FORMAT_R32_UINT, D3D12_SRV_DIMENSION_BUFFER, D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING};
+            s.Buffer = {64, 1024, 0, D3D12_BUFFER_SRV_FLAG_NONE};
+            g.dev->CreateShaderResourceView(made[2 * i], &s, view_at(views, 2 * i).cpu);
+            /* In another format, so it's a view of its own. */
+            srv_2d(made[2 * i + 1], view_at(views, 2 * i + 1), DXGI_FORMAT_R8G8B8A8_UNORM);
+        }
+        const UINT64 during = used();
+        immediate([&](ID3D12GraphicsCommandList *l) {
+            bind_heaps(l);
+            l->SetComputeRootSignature(rs);
+            l->SetPipelineState(pso);
+            l->SetComputeRootUnorderedAccessView(1, out->GetGPUVirtualAddress());
+            for (UINT i = 0; i < COUNT; i++) {
+                l->SetComputeRootDescriptorTable(0, view_at(views, 2 * i).gpu);
+                l->Dispatch(1, 1, 1);
+            }
+        });
+        equal(*(const uint32_t *)read_buffer(out, IN_UAV, 4).data(), COUNT, "each heap's buffer and texture were read");
+        for (ID3D12Resource *r : made) r->Release();
+        for (ID3D12Heap *h : heaps) h->Release();
+        const ULONGLONG start = GetTickCount64();
+        /* Views are looked over when descriptors are written, which games do all the time. */
+        View other = alloc_view();
+        for (UINT i = 0; used() > before + HEAP / 2 && GetTickCount64() - start < 12000; i++) {
+            D3D12_SHADER_RESOURCE_VIEW_DESC s = {DXGI_FORMAT_R32_UINT, D3D12_SRV_DIMENSION_BUFFER, D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING};
+            s.Buffer = {i % 8, 4, 0, D3D12_BUFFER_SRV_FLAG_NONE};
+            g.dev->CreateShaderResourceView(out, &s, other.cpu);
+            immediate([](ID3D12GraphicsCommandList *) {});
+            chain->Present(1, 0);
+            Sleep(15);
+        }
+        const UINT64 after = used();
+        char got[96];
+        snprintf(got, sizeof got, "%llu MB before, %llu MB with them, %llu MB after", before >> 20, during >> 20, after >> 20);
+        check(during >= before + COUNT * HEAP, "the heaps count as used memory", got);
+        check(after <= before + HEAP / 2, "released, their memory is given back", got);
+        wait_idle();
+        chain->Release();
+        DestroyWindow(window);
+        return "";
+    }
+};
+SCENE(FreedMemory);

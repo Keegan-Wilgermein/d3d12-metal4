@@ -157,6 +157,12 @@ pub fn frame() {
                 crate::unsupported!("debug:   targets {:.2} ms/frame in {:.1} encoders  {k}", ms / f, *n as f64 / f);
             }
         }
+        #[cfg(target_os = "macos")]
+        if let [n, time, longest] = crate::spare::made_again()
+            && n > 0
+        {
+            crate::unsupported!("debug: pipelines made again when bound: {n}, {:.1} ms together, {:.1} ms at most", time as f64 / 1000.0, longest as f64 / 1000.0);
+        }
         crate::unsupported!(
             "debug: pass stats: {:.1} render passes/frame over {} frames; ends/frame: {}; reopened on the same targets/frame: {}; notes/frame (barrier reasons, discards, presents): {}",
             s.passes as f64 / f,

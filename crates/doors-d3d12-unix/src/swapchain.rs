@@ -308,6 +308,7 @@ pub fn method(index: usize, c: &mut Call) -> Option<u64> {
                 Err(e) => {
                     doors_d3d12::trace!("Present: {e}");
                     // The frame wasn't shown (window hidden or minimized); the game keeps going.
+                    queue.frame_ended();
                     st.index = (st.index + 1) % st.buffers.len() as u32;
                     DXGI_STATUS_OCCLUDED
                 }

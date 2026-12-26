@@ -46,7 +46,7 @@ struct doors_probe_params
 struct doors_adapter_info
 {
     uint16_t name[128];          /* the GPU's name, UTF-16 */
-    uint64_t memory;             /* bytes the GPU may use (Metal's recommended working set) */
+    uint64_t memory;             /* bytes to report as video memory */
     uint64_t luid;
     uint64_t usage;              /* bytes the device has allocated now */
 };

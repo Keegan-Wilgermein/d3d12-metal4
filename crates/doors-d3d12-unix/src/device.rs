@@ -168,7 +168,7 @@ pub fn adapter_info(c: &Call) -> u64 {
     let l = luid();
     let info = Info {
         name,
-        memory: gpu.memory_budget(),
+        memory: gpu.video_memory(),
         luid: u64::from(l.LowPart) | ((l.HighPart as u32 as u64) << 32),
         usage: gpu.memory_in_use(),
     };

@@ -391,7 +391,8 @@ static HRESULT STDMETHODCALLTYPE adapter_GetDesc3(IDXGIAdapter4 *iface, DXGI_ADA
         }
     }
     desc->DedicatedVideoMemory = a->info.memory;
-    desc->SharedSystemMemory = a->info.memory;
+    /* None shared: some games add it to the dedicated memory, and it's all the same memory. */
+    desc->SharedSystemMemory = 0;
     desc->AdapterLuid.LowPart = (DWORD)a->info.luid;
     desc->AdapterLuid.HighPart = (LONG)(a->info.luid >> 32);
     desc->GraphicsPreemptionGranularity = DXGI_GRAPHICS_PREEMPTION_DMA_BUFFER_BOUNDARY;

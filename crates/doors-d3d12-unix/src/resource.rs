@@ -41,6 +41,14 @@ pub struct Resource {
     _structures: Option<doors_d3d12::acceleration::Memory>,
 }
 
+impl Drop for Resource {
+    fn drop(&mut self) {
+        if let Memory::Buffer(b) = &self.memory {
+            crate::typed_views::gone(b.object_id());
+        }
+    }
+}
+
 /// [`Resource::noted`] of a resource not to note.
 const DOESNT_CONCERN: u8 = 4;
 

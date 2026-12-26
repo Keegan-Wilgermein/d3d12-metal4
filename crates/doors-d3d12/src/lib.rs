@@ -62,6 +62,8 @@ pub mod pass_stats;
 #[cfg(target_os = "macos")]
 pub mod graphics;
 #[cfg(target_os = "macos")]
+mod spare;
+#[cfg(target_os = "macos")]
 pub mod indirect;
 pub mod root_signature;
 pub mod state;
